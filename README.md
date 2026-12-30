@@ -56,7 +56,7 @@ These items exist in the project but should not be treated as complete productio
 | Auth and cloud data | Firebase Authentication, Cloud Firestore |
 | Recipes | TheMealDB HTTP API |
 | AI | Firebase AI Logic (`firebase_ai`) with Gemini models |
-| Abuse protection | Firebase App Check (`firebase_app_check`) |
+| Local AI debug protection | Firebase App Check debug provider (`firebase_app_check`) |
 | Camera / images | `camera`, `camera_web`, `image_picker`, `cached_network_image` |
 | Local persistence | `shared_preferences` |
 | 3D | Browser-native Three.js / FoodsJS embeds, `web`, `webview_flutter` |
@@ -67,7 +67,7 @@ Firebase options for this app are generated in `lib/firebase_options.dart` for p
 
 ## Architecture
 
-The app starts in `lib/main.dart`. Firebase, App Check, and auth restoration run before the first frame. `AuthProvider` then drives `GoRouter` redirects.
+The app starts in `lib/main.dart`. Firebase and auth restoration run before the first frame. Local debug builds also activate App Check. `AuthProvider` then drives `GoRouter` redirects.
 
 ```
 lib/
@@ -80,7 +80,6 @@ lib/
  ├── recipe_3d/      Recipe 3D catalog and web embed
  ├── router/         App routes and auth redirects
  ├── screens/        Feature screens
- ├── config/         Public App Check configuration
  ├── services/       Auth, Firestore, App Check, Gemini, matching, cook-step parsing
  ├── smart_fridge/   Smart Fridge catalog and web embed
  ├── theme/          Colors, type, spacing, motion
@@ -129,20 +128,18 @@ Users can read and write only their own documents when `request.auth.uid == user
 
 FridgeChef no longer calls the Gemini Developer API with a client-side API key. Chat, ingredient scan, pantry photo import, and Cook Now use **Firebase AI Logic** (`FirebaseAI.googleAI()`). The web bundle does not need `GEMINI_API_KEY`.
 
-Firebase App Check must initialize after `Firebase.initializeApp()` and before any AI Logic request. Debug and production use different App Check providers. App Check is not disabled in production.
+The university Netlify demo does **not** use reCAPTCHA Enterprise and does **not** require `APP_CHECK_RECAPTCHA_SITE_KEY`. Release web builds skip App Check activation so the hosted site can load without a reCAPTCHA site key. Gemini requests still go through Firebase AI Logic (`FirebaseAI.googleAI()`), not a client Gemini API key.
+
+Firebase Authentication stays enabled. Signed-out users are still redirected to login.
 
 ### Firebase Console setup
 
-These steps are required in the Firebase / Google Cloud consoles. This repository does not contain a reCAPTCHA site key.
-
 1. Open project `proje1xqc` in the [Firebase Console](https://console.firebase.google.com/).
 2. Enable **Firebase AI Logic** and choose the **Gemini Developer API** backend.
-3. Open **Security → App Check**.
-4. Register the Flutter **web** app with a production attestation provider.
-5. In Google Cloud, enable the **reCAPTCHA Enterprise API** and create a **score-based web key**. Add the production hosting domains only. Do **not** add `localhost` to a production reCAPTCHA key.
-6. Paste that public site key into the App Check web app registration and save.
-7. Confirm **App Check → APIs → Firebase AI Logic** is **Enforced**. If it is still unenforced, enforce it before a public release.
-8. For local Chrome development, run a debug build, copy the App Check debug token from the browser console, and register it under **App Check → Apps → Manage debug tokens**.
+3. Keep **Authentication → Sign-in method → Email/Password** enabled.
+4. Add the Netlify hostname to **Authentication → Settings → Authorized domains**.
+5. For this university demo, App Check for **Firebase AI Logic** is left **Unenforced** (monitoring only). Firebase documents this as a temporary option until **21 January 2027**. After that date Firebase re-enforces App Check and it cannot be unenforced.
+6. For local Chrome development, run a debug build, copy the App Check debug token from the browser console, and register it under **App Check → Apps → Manage debug tokens**.
 
 The previously used Gemini API key should be rotated or revoked in Google AI Studio / Google Cloud, because older web bundles could embed it.
 
@@ -150,19 +147,21 @@ The previously used Gemini API key should be rotated or revoked in Google AI Stu
 
 Debug builds (`flutter run -d chrome`) activate the official App Check debug provider (`WebDebugProvider`). The installed `firebase_app_check` package sets the web debug flag itself, so `web/index.html` does not enable debug mode for production.
 
-After the first local run, register the printed debug token in the Firebase Console. Until that token is registered, AI features can fail while App Check is enforced.
+After the first local run, register the printed debug token in the Firebase Console if local AI requests fail App Check checks.
 
 ### Production web builds
 
-Production web builds use `ReCaptchaEnterpriseProvider` with a public site key supplied at compile time:
+Release web builds do not activate App Check and do not need a reCAPTCHA site key:
 
 ```bash
-flutter build web --dart-define=APP_CHECK_RECAPTCHA_SITE_KEY=YOUR_PUBLIC_RECAPTCHA_SITE_KEY
+flutter build web --release
 ```
 
-`APP_CHECK_RECAPTCHA_SITE_KEY` is a public reCAPTCHA identifier, not a Gemini secret. If it is missing from a production web build, App Check does not fall back to the debug provider, and AI requests fail with a configuration error.
+If Firebase AI Logic is disabled, or if a configured Gemini model refuses requests that lack a valid App Check token, assistant, scan, import, and Cook Now show a configuration or request error. Some commonly abused models can still return `403 PERMISSION_DENIED` unless App Check is enforced and the request includes a valid token.
 
-If AI Logic, App Check, or the site key is not configured, assistant, scan, import, and Cook Now show a configuration error instead of a silent failure.
+### Known university-demo limitation
+
+Firebase strongly recommends enforcing App Check before a public release. This hosted demo skips reCAPTCHA so it can be published without a site key. That is weaker abuse protection, and it is temporary: Firebase will re-enforce App Check for AI Logic on 21 January 2027. After that date, a production attestation provider such as reCAPTCHA Enterprise will be required for hosted web AI requests.
 
 ## Local installation and run
 
@@ -170,8 +169,8 @@ Requirements:
 
 - Flutter SDK compatible with Dart `^3.12.2`
 - Chrome
-- A Firebase project with Email/Password auth, Firestore, Firebase AI Logic, and App Check
-- A registered App Check debug token for local Chrome runs
+- A Firebase project with Email/Password auth, Firestore, and Firebase AI Logic
+- A registered App Check debug token for local Chrome AI requests, if App Check rejects the debug session
 
 ```bash
 cd /Users/omervordex/Downloads/FridgeChef-Web
@@ -184,7 +183,7 @@ The workspace default for visual development is Chrome. Hash routes are used, fo
 To produce a release web build:
 
 ```bash
-flutter build web --dart-define=APP_CHECK_RECAPTCHA_SITE_KEY=YOUR_PUBLIC_RECAPTCHA_SITE_KEY
+flutter build web --release
 ```
 
 The output is written to `build/web`.
@@ -203,19 +202,12 @@ The `test/` folder currently covers auth redirects, recipe detail, Cook Mode ste
 Netlify builds a Flutter Web release and publishes `build/web`. The build command is `bash tool/netlify_build.sh`, defined in `netlify.toml`. It runs:
 
 ```bash
-flutter build web --release \
-  --dart-define=APP_CHECK_RECAPTCHA_SITE_KEY="$APP_CHECK_RECAPTCHA_SITE_KEY"
+flutter build web --release
 ```
 
-Required Netlify environment variable:
+No reCAPTCHA site key and no `APP_CHECK_RECAPTCHA_SITE_KEY` environment variable are required. All other routes fall back to `/index.html` with HTTP 200.
 
-| Name | Value |
-| --- | --- |
-| `APP_CHECK_RECAPTCHA_SITE_KEY` | Public reCAPTCHA Enterprise site key registered in Firebase App Check |
-
-Set that variable in the Netlify site settings before the first production build. The script stops when the variable is empty. The site key is not stored in the repository, and App Check stays enabled. All other routes fall back to `/index.html` with HTTP 200.
-
-This README does not include a live Netlify URL. Connect the GitHub repository in Netlify and use the URL Netlify assigns after a successful build.
+The GitHub repository is connected to the Netlify site `fridgechefvordex`. After a successful production deploy, the live URL is `https://fridgechefvordex.netlify.app`.
 
 Firebase Hosting remains configured in `firebase.json`, but this release is not deployed there. `https://proje1xqc.web.app` still serves an older build and is not the current source.
 

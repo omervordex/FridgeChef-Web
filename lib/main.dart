@@ -36,12 +36,13 @@ Future<void> main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // App Check must be active before any Firebase AI Logic request.
+  // Local debug builds activate App Check. Release web skips it so the
+  // university Netlify demo does not require a reCAPTCHA site key.
   try {
     await AppCheckService.instance.ensureActivated();
   } catch (_) {
-    // Keep the rest of the app available. GeminiService refuses AI requests
-    // until App Check is successfully activated.
+    // Keep the rest of the app available. Debug AI requests still require
+    // App Check to be successfully activated.
   }
 
   if (kIsWeb) {

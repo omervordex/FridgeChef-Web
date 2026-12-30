@@ -44,7 +44,7 @@ class GeminiService {
       'Identify visible food products accurately. '
       'Always answer with valid JSON only — no markdown, no prose.';
 
-  /// Ensures App Check is active before any Firebase AI Logic request.
+  /// Prepares Firebase AI Logic. Local debug builds also activate App Check.
   Future<void> ensureInitialized() async {
     try {
       await AppCheckService.instance.ensureActivated();

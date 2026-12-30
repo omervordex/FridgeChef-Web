@@ -1,13 +1,11 @@
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:flutter/foundation.dart';
 
-import '../config/app_check_config.dart';
-
-/// Initializes Firebase App Check before any Firebase AI Logic request.
+/// Initializes Firebase App Check for local debug builds.
 ///
-/// Debug / local development uses the official App Check debug provider.
-/// Production web uses reCAPTCHA Enterprise with a public site key.
-/// App Check is never silently disabled in production.
+/// Release web builds used for the university Netlify demo do not activate
+/// App Check and do not require a reCAPTCHA site key. Firebase AI Logic still
+/// calls Gemini through `FirebaseAI.googleAI()`.
 class AppCheckService {
   AppCheckService._();
   static final instance = AppCheckService._();
@@ -17,7 +15,15 @@ class AppCheckService {
 
   bool get isActivated => _activated;
 
+  /// Release web skips App Check so the demo can run without reCAPTCHA.
+  bool get isRequiredForAiRequests => kDebugMode || !kIsWeb;
+
   Future<void> ensureActivated() async {
+    if (!isRequiredForAiRequests) {
+      _activated = false;
+      _activationError = null;
+      return;
+    }
     if (_activated) return;
 
     try {
@@ -26,17 +32,6 @@ class AppCheckService {
           providerWeb: WebDebugProvider(),
           providerAndroid: const AndroidDebugProvider(),
           providerApple: const AppleDebugProvider(),
-        );
-      } else if (kIsWeb) {
-        final siteKey = AppCheckConfig.recaptchaEnterpriseSiteKey.trim();
-        if (siteKey.isEmpty) {
-          throw StateError(
-            'Missing APP_CHECK_RECAPTCHA_SITE_KEY. Provide the public '
-            'reCAPTCHA Enterprise site key for production web builds.',
-          );
-        }
-        await FirebaseAppCheck.instance.activate(
-          providerWeb: ReCaptchaEnterpriseProvider(siteKey),
         );
       } else {
         await FirebaseAppCheck.instance.activate();
@@ -51,7 +46,7 @@ class AppCheckService {
   }
 
   void throwIfNotActivated() {
-    if (_activated) return;
+    if (!isRequiredForAiRequests || _activated) return;
     final error = _activationError;
     if (error != null) {
       throw error;
