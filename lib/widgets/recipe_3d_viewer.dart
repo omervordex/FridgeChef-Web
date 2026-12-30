@@ -7,6 +7,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../recipe_3d/recipe_3d_asset_server.dart';
 import '../recipe_3d/recipe_3d_catalog.dart';
 import '../recipe_3d/recipe_3d_embed.dart';
+import '../l10n/app_strings.dart';
 import '../theme/app_theme.dart';
 import 'app_empty_state.dart';
 
@@ -306,13 +307,14 @@ class Recipe3DViewerState extends State<Recipe3DViewer>
     }
 
     if (_status == Recipe3DViewerStatus.error) {
+      final s = AppStrings.of(context);
       return ColoredBox(
         color: AppColors.cream,
         child: AppEmptyState(
           icon: Icons.view_in_ar_outlined,
-          title: '3D view unavailable',
-          message: _error ?? 'The model could not be displayed.',
-          actionLabel: 'Try again',
+          title: s.foodsJsDishUnavailable,
+          message: s.userFacingError(_error ?? '3D view unavailable'),
+          actionLabel: s.retry,
           onAction: reload,
         ),
       );

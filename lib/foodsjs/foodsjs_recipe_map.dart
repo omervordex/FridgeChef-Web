@@ -404,6 +404,16 @@ class FoodsJsRecipeMap {
 
   static bool supports(Meal meal) => forMeal(meal) != null;
 
+  /// Validated mappings that can open the FoodsJS viewer.
+  static List<FoodsJsRecipeMapping> get availableMappings => mappings
+      .map(_validated)
+      .whereType<FoodsJsRecipeMapping>()
+      .toList(growable: false);
+
+  static List<String> get mappedMealIds => [
+        for (final mapping in availableMappings) ...mapping.mealIds,
+      ];
+
   static bool supportsRecipe({
     String? id,
     String? name,

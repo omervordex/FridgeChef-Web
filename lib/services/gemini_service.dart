@@ -1,10 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:google_generative_ai/google_generative_ai.dart';
+import 'package:firebase_ai/firebase_ai.dart';
 
-import 'local_defines_io.dart'
-    if (dart.library.html) 'local_defines_stub.dart';
+import 'app_check_service.dart';
 
 class GeminiTurn {
   const GeminiTurn({required this.text, required this.isUser});
@@ -15,16 +14,6 @@ class GeminiTurn {
 class GeminiService {
   GeminiService._();
   static final instance = GeminiService._();
-
-  static const _compileTimeApiKey = String.fromEnvironment('GEMINI_API_KEY');
-  static String _runtimeApiKey = '';
-
-  /// Effective API key: compile-time define, then runtime fallback.
-  static String get _apiKey {
-    final compileTime = _compileTimeApiKey.trim();
-    if (compileTime.isNotEmpty) return compileTime;
-    return _runtimeApiKey.trim();
-  }
 
   /// Models verified for new AI Studio keys (2026).
   static const _models = [
@@ -55,29 +44,20 @@ class GeminiService {
       'Identify visible food products accurately. '
       'Always answer with valid JSON only — no markdown, no prose.';
 
-  /// Loads key from --dart-define, env, or dart_defines.local.json (desktop).
+  /// Ensures App Check is active before any Firebase AI Logic request.
   Future<void> ensureInitialized() async {
-    if (_apiKey.isNotEmpty) return;
-
-    final fromEnv = readGeminiKeyFromEnvironment();
-    if (fromEnv != null && fromEnv.isNotEmpty) {
-      _runtimeApiKey = fromEnv;
-      return;
-    }
-
-    final fromFile = await readGeminiKeyFromLocalDefines();
-    if (fromFile != null && fromFile.isNotEmpty) {
-      _runtimeApiKey = fromFile;
+    try {
+      await AppCheckService.instance.ensureActivated();
+    } catch (error) {
+      throw GeminiConfigException(
+        'Firebase App Check is required before AI requests. $error',
+      );
     }
   }
 
-  void _ensureApiKey() {
-    if (_apiKey.isEmpty) {
-      throw GeminiConfigException(
-        'Missing GEMINI_API_KEY. Add it to dart_defines.local.json '
-        'or run with --dart-define-from-file=dart_defines.local.json',
-      );
-    }
+  Future<void> _ensureReady() async {
+    await ensureInitialized();
+    AppCheckService.instance.throwIfNotActivated();
   }
 
   GenerativeModel _modelFor(
@@ -85,11 +65,9 @@ class GeminiService {
     String? systemInstruction,
     GenerationConfig? generationConfig,
   }) {
-    _ensureApiKey();
-    return GenerativeModel(
+    return FirebaseAI.googleAI().generativeModel(
       model: modelName,
-      apiKey: _apiKey,
-      systemInstruction: Content.text(systemInstruction ?? _systemPrompt),
+      systemInstruction: Content.system(systemInstruction ?? _systemPrompt),
       generationConfig: generationConfig,
     );
   }
@@ -120,6 +98,7 @@ class GeminiService {
   }
 
   bool _isRetryableError(Object error) {
+    if (error is QuotaExceeded) return true;
     final text = error.toString().toLowerCase();
     return text.contains('quota') ||
         text.contains('rate limit') ||
@@ -127,16 +106,27 @@ class GeminiService {
         text.contains('limit: 0') ||
         text.contains('not found') ||
         text.contains('not supported') ||
-        text.contains('no longer available') ||
-        text.contains('api key not valid');
+        text.contains('no longer available');
   }
 
   Never _rethrowAsFriendly(Object error) {
+    if (error is GeminiConfigException ||
+        error is GeminiQuotaException ||
+        error is GeminiRequestException) {
+      throw error;
+    }
+    if (error is QuotaExceeded) {
+      throw GeminiQuotaException(original: error.toString());
+    }
+    if (error is InvalidApiKey || error is ServiceApiNotEnabled) {
+      throw GeminiConfigException(error.toString());
+    }
     final text = error.toString().toLowerCase();
-    if (text.contains('api key not valid')) {
-      throw GeminiConfigException(
-        'Invalid GEMINI_API_KEY. Copy the full key from Google AI Studio (including AQ. prefix).',
-      );
+    if (text.contains('app check') ||
+        text.contains('appcheck') ||
+        text.contains('recaptcha') ||
+        text.contains('app_check_recaptcha_site_key')) {
+      throw GeminiConfigException(error.toString());
     }
     if (text.contains('quota') ||
         text.contains('rate limit') ||
@@ -165,6 +155,8 @@ class GeminiService {
     GenerativeModel Function(String modelName)? modelBuilder,
     List<String>? models,
   }) async {
+    await _ensureReady();
+
     Object? lastError;
     final build = modelBuilder ?? _modelFor;
     final modelNames = models ?? _models;
@@ -231,7 +223,7 @@ class GeminiService {
       (model) async {
         final response = await model.generateContent([
           Content.multi([
-            DataPart(safeMime, imageBytes),
+            InlineDataPart(safeMime, imageBytes),
             TextPart(prompt),
           ]),
         ]);
@@ -252,7 +244,7 @@ class GeminiService {
       (model) async {
         final response = await model.generateContent([
           Content.multi([
-            DataPart(safeMime, imageBytes),
+            InlineDataPart(safeMime, imageBytes),
             TextPart(prompt),
           ]),
         ]);
@@ -286,7 +278,7 @@ class GeminiService {
       (model) async {
         final response = await model.generateContent([
           Content.multi([
-            DataPart(safeMime, imageBytes),
+            InlineDataPart(safeMime, imageBytes),
             TextPart(prompt),
           ]),
         ]);

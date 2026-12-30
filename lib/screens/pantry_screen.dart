@@ -12,7 +12,8 @@ import '../widgets/app_empty_state.dart';
 import '../widgets/brand_illustrations.dart';
 import '../widgets/ingredient_image.dart';
 import '../widgets/screen_header.dart';
-import '../widgets/smart_fridge_viewer.dart';
+import '../layout/web_page_frame.dart';
+import '../widgets/app_overlays.dart';
 
 class PantryScreen extends StatefulWidget {
   const PantryScreen({super.key});
@@ -40,7 +41,7 @@ class _PantryScreenState extends State<PantryScreen> {
     final qtyController = TextEditingController(text: item.quantity);
     DateTime? expiry = item.expiryDate;
 
-    final saved = await showDialog<bool>(
+    final saved = await showAppDialog<bool>(
       context: context,
       builder: (context) {
         return StatefulBuilder(
@@ -149,7 +150,7 @@ class _PantryScreenState extends State<PantryScreen> {
         item.id: TextEditingController(text: item.quantity),
     };
 
-    final saved = await showDialog<bool>(
+    final saved = await showAppDialog<bool>(
       context: context,
       builder: (context) {
         return AlertDialog(
@@ -212,7 +213,7 @@ class _PantryScreenState extends State<PantryScreen> {
   Future<void> _enterBarcode() async {
     final s = AppStrings.read(context);
     final controller = TextEditingController();
-    final code = await showDialog<String>(
+    final code = await showAppDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(s.scanBarcode),
@@ -293,7 +294,7 @@ class _PantryScreenState extends State<PantryScreen> {
     if (_selectedIds.isEmpty) return;
 
     final s = AppStrings.read(context);
-    final confirm = await showDialog<bool>(
+    final confirm = await showAppDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(s.deleteSelected),
@@ -333,7 +334,7 @@ class _PantryScreenState extends State<PantryScreen> {
     if (pantry.items.isEmpty) return;
 
     final s = AppStrings.read(context);
-    final confirm = await showDialog<bool>(
+    final confirm = await showAppDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(s.clearPantry),
@@ -482,7 +483,8 @@ class _PantryScreenState extends State<PantryScreen> {
               ),
             )
           : null,
-      body: Column(
+      body: WebPageFrame(
+        child: Column(
         children: [
           ScreenHeader(
             title: _selectionMode
@@ -628,25 +630,16 @@ class _PantryScreenState extends State<PantryScreen> {
                   ),
           ),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final fridgeHeight =
-                    (constraints.maxHeight * 0.40).clamp(188.0, 280.0);
-                return Column(
-                  children: [
-                    SmartFridgeViewer(
-                      items: pantry.items,
-                      isLoading: pantry.isLoading,
-                      height: fridgeHeight,
-                    ),
-                    Expanded(
-                      child: Builder(
+            child: WebPageFrame(
+              child: Builder(
               builder: (context) {
                 if (pantry.isLoading && pantry.items.isEmpty) {
                   return const Center(child: CircularProgressIndicator());
                 }
                 if (pantry.error != null && pantry.items.isEmpty) {
-                  return Center(child: Text(s.firestoreError(pantry.error!)));
+                  return Center(
+                    child: Text(s.userFacingError(pantry.error!)),
+                  );
                 }
                 if (pantry.items.isEmpty) {
                   return SingleChildScrollView(
@@ -668,67 +661,91 @@ class _PantryScreenState extends State<PantryScreen> {
                     ),
                   );
                 }
-                return ListView.separated(
-                  padding: EdgeInsets.fromLTRB(
-                    12,
-                    4,
-                    12,
-                    _selectionMode ? 24 : 96,
-                  ),
-                  itemCount: visible.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, index) {
-                    final item = visible[index];
-                    final selected = _selectedIds.contains(item.id);
-                    final accent = item.isExpired
-                        ? colorScheme.error.withValues(alpha: 0.12)
-                        : item.isExpiringSoon
-                            ? colorScheme.secondary.withValues(alpha: 0.12)
-                            : item.isLowStock
-                                ? colorScheme.tertiary.withValues(alpha: 0.12)
-                                : selected
-                                    ? colorScheme.primaryContainer
-                                        .withValues(alpha: 0.45)
-                                    : null;
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns = constraints.maxWidth >= 820 ? 2 : 1;
+                    Widget tile(int index) {
+                      final item = visible[index];
+                      final selected = _selectedIds.contains(item.id);
+                      final accent = item.isExpired
+                          ? colorScheme.error.withValues(alpha: 0.12)
+                          : item.isExpiringSoon
+                              ? colorScheme.secondary.withValues(alpha: 0.12)
+                              : item.isLowStock
+                                  ? colorScheme.tertiary.withValues(alpha: 0.12)
+                                  : selected
+                                      ? colorScheme.primaryContainer
+                                          .withValues(alpha: 0.45)
+                                      : null;
 
-                    return Material(
-                      color: accent,
-                      borderRadius: BorderRadius.circular(12),
-                      child: ListTile(
-                        onLongPress: () {
-                          setState(() {
-                            _selectionMode = true;
-                            _selectedIds.add(item.id);
-                          });
-                        },
-                        onTap: _selectionMode
-                            ? () => _toggleSelect(item.id)
-                            : () => _editStock(item),
-                        leading: _selectionMode
-                            ? Checkbox(
-                                value: selected,
-                                onChanged: (_) => _toggleSelect(item.id),
-                              )
-                            : IngredientImage(name: item.name, size: 42),
-                        title: Text(
-                          item.name,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                      return Material(
+                        color: accent,
+                        borderRadius: BorderRadius.circular(12),
+                        child: ListTile(
+                          onLongPress: () {
+                            setState(() {
+                              _selectionMode = true;
+                              _selectedIds.add(item.id);
+                            });
+                          },
+                          onTap: _selectionMode
+                              ? () => _toggleSelect(item.id)
+                              : () => _editStock(item),
+                          leading: _selectionMode
+                              ? Checkbox(
+                                  value: selected,
+                                  onChanged: (_) => _toggleSelect(item.id),
+                                )
+                              : IngredientImage(name: item.name, size: 42),
+                          title: Text(
+                            item.name,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(_expiryLabel(s, item)),
                         ),
-                        subtitle: Text(_expiryLabel(s, item)),
+                      );
+                    }
+
+                    if (columns == 1) {
+                      return ListView.separated(
+                        padding: EdgeInsets.fromLTRB(
+                          12,
+                          4,
+                          12,
+                          _selectionMode ? 24 : 96,
+                        ),
+                        itemCount: visible.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, index) => tile(index),
+                      );
+                    }
+
+                    return GridView.builder(
+                      padding: EdgeInsets.fromLTRB(
+                        12,
+                        4,
+                        12,
+                        _selectionMode ? 24 : 96,
                       ),
+                      itemCount: visible.length,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 12,
+                        childAspectRatio: 4.6,
+                      ),
+                      itemBuilder: (context, index) => tile(index),
                     );
                   },
                 );
-                      },
-                    ),
-                  ),
-                ],
-              );
-            },
+              },
+            ),
+            ),
           ),
+        ],
         ),
-      ],
-    ),
+      ),
     );
   }
 }

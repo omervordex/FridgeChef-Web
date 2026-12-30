@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../l10n/app_strings.dart';
 import '../router/app_router.dart';
 import '../services/auth_service.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_illustrations.dart';
 
@@ -47,11 +48,11 @@ class _SplashScreenState extends State<SplashScreen>
     _ambient = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 5200),
-    )..repeat(reverse: true);
+    );
     _progressPulse = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
+    );
 
     _markFade = CurvedAnimation(
       parent: _reveal,
@@ -85,8 +86,25 @@ class _SplashScreenState extends State<SplashScreen>
       curve: const Interval(0.62, 1.0, curve: Curves.easeOut),
     );
 
-    _reveal.forward();
     _bootstrap();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduce(context)) {
+      _reveal.value = 1;
+      _ambient.stop();
+      _progressPulse.stop();
+      _ambient.value = 0.5;
+      _progressPulse.value = 0.5;
+      return;
+    }
+    if (_reveal.status == AnimationStatus.dismissed) {
+      _reveal.forward();
+    }
+    if (!_ambient.isAnimating) _ambient.repeat(reverse: true);
+    if (!_progressPulse.isAnimating) _progressPulse.repeat(reverse: true);
   }
 
   Future<void> _bootstrap() async {
@@ -114,7 +132,8 @@ class _SplashScreenState extends State<SplashScreen>
       if (!mounted) return;
 
       final loggedIn = AuthService.instance.currentAppUser != null;
-      final next = await resolveStartLocation(loggedIn: loggedIn);
+      final from = GoRouterState.of(context).uri.queryParameters['from'];
+      final next = await resolveStartLocation(loggedIn: loggedIn, from: from);
       if (!mounted) return;
       context.go(next, extra: loggedIn);
     } catch (e) {

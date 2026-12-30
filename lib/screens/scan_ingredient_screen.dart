@@ -130,9 +130,7 @@ class _ScanIngredientScreenState extends State<ScanIngredientScreen> {
       if (cameras.isEmpty) {
         if (!mounted) return;
         setState(() {
-          _cameraError = kIsWeb
-              ? 'No camera found. Use Take photo or Gallery below.'
-              : 'No camera found on this device.';
+          _cameraError = AppStrings.read(context).userFacingError('camera');
           _webLiveAttempted = true;
         });
         return;
@@ -179,13 +177,9 @@ class _ScanIngredientScreenState extends State<ScanIngredientScreen> {
         _webLiveAttempted = true;
         _cameraReady = false;
         // Web: fall back quietly to Take photo / Gallery (image_picker works).
-        _cameraError = kIsWeb
-            ? (missingPlugin
-                ? 'Live camera plugin unavailable in this browser build. '
-                    'Use Take photo or Gallery below — Gemini still works.'
-                : 'Camera unavailable in this browser. '
-                    'Allow camera access, or use Take photo / Gallery below.')
-            : text;
+        _cameraError = AppStrings.read(context).userFacingError(
+          missingPlugin ? 'MissingPluginException camera' : e,
+        );
       });
     }
   }

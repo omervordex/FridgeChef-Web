@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/locale_provider.dart';
-import '../services/gemini_service.dart';
+import '../services/user_facing_error.dart';
 
 /// Simple EN/TR strings for FridgeChef (student-project friendly).
 class AppStrings {
@@ -62,6 +62,9 @@ class AppStrings {
   String get pantry => isTr ? 'Mutfak' : 'Pantry';
   String get favorites => isTr ? 'Favoriler' : 'Favorites';
   String get profile => isTr ? 'Profil' : 'Profile';
+  String get more => isTr ? 'Diğer' : 'More';
+  String get moreDestinations =>
+      isTr ? 'Diğer mutfak sayfaları' : 'More kitchen pages';
 
   String hello(String name) => isTr ? 'Merhaba, $name!' : 'Hello, $name!';
   String greetingForHour(int hour, String name) {
@@ -237,10 +240,12 @@ class AppStrings {
       isTr ? 'Mutfak temizlendi' : 'Pantry cleared';
   String get failed => isTr ? 'Başarısız' : 'Failed';
   String get deleteFailed => isTr ? 'Silinemedi' : 'Delete failed';
-  String firestoreError(String error) =>
-      isTr ? 'Firestore hatası:\n$error' : 'Firestore error:\n$error';
-  String errorMessage(Object error) =>
-      isTr ? 'Hata: $error' : 'Error: $error';
+  String userFacingError(Object error) =>
+      UserFacingError.message(error, turkish: isTr);
+  String firestoreError(String error) => userFacingError(error);
+  String errorMessage(Object error) => userFacingError(error);
+  String authError(Object error) =>
+      UserFacingError.auth(error, turkish: isTr);
   String qtyLine(String categoryKey, String qty) =>
       '${categoryLabel(categoryKey)} · $quantity: $qty';
   String addCount(int n) =>
@@ -284,8 +289,8 @@ class AppStrings {
       ? 'Görüntüde tanınan malzeme yok. Daha net bir fotoğraf dene.'
       : 'No ingredients detected. Try a clearer photo.';
   String get scanPluginError => isTr
-      ? 'Kamera eklentisi yüklenemedi. Terminalde uygulamayı durdurup şunu çalıştır: flutter run -d chrome'
-      : 'Camera plugin not loaded. Stop the app and run: flutter run -d chrome';
+      ? 'Kamera kullanılamıyor. Fotoğraf çekmeyi veya galeriyi dene.'
+      : 'Camera unavailable. Try taking a photo or choosing one from the gallery.';
   String scanError(Object error) {
     final text = error.toString();
     if (text.contains('MissingPluginException')) {
@@ -300,7 +305,7 @@ class AppStrings {
       ? 'Bir tarife girip Favorilere ekle’ye bas.'
       : 'Open a recipe and tap Add to favorites.';
   String get recipeNotFound =>
-      isTr ? 'Tarif bulunamadı' : 'Recipe not found';
+      isTr ? 'Bu tarifi bulamadık.' : "We couldn't find this recipe.";
   String get remove => isTr ? 'Kaldır' : 'Remove';
 
   String get ingredients => isTr ? 'Malzemeler' : 'Ingredients';
@@ -444,23 +449,7 @@ class AppStrings {
       isTr ? 'Mutfağımla tarif öner' : 'Suggest from my pantry';
   String get chipCookingTip => isTr ? 'Pişirme ipucu' : 'Cooking tip';
   String get chipSubstitute => isTr ? 'Malzeme alternatifi' : 'Substitution';
-  String geminiError(Object error) {
-    if (error is GeminiConfigException) {
-      return isTr
-          ? 'Gemini API key eksik/geçersiz. dart_defines.local.json dosyasına GEMINI_API_KEY ekle (proje kökünde) ve uygulamayı yeniden başlat.'
-          : 'Gemini API key missing/invalid. Put GEMINI_API_KEY in dart_defines.local.json (project root) and restart the app.';
-    }
-    if (error is GeminiQuotaException) {
-      return isTr
-          ? 'Gemini kotası doldu veya bu model için ücretsiz limit yok. '
-              '1-2 dakika bekleyip tekrar dene. '
-              'Devam ederse Google AI Studio’dan yeni bir API key oluştur.'
-          : 'Gemini quota exceeded or no free-tier access for this model. '
-              'Wait 1-2 minutes and try again. '
-              'If it continues, create a new API key in Google AI Studio.';
-    }
-    return isTr ? 'AI hatası: $error' : 'AI error: $error';
-  }
+  String geminiError(Object error) => userFacingError(error);
 
   // Cook Now
   String get cookNow => isTr ? 'Şimdi Pişir' : 'Cook Now';
@@ -546,6 +535,41 @@ class AppStrings {
       : 'Save some favorites first.';
   String get pickMealForPlan =>
       isTr ? 'Plana tarif seç' : 'Pick a recipe for the plan';
+  String get previousWeek => isTr ? 'Önceki hafta' : 'Previous week';
+  String get nextWeek => isTr ? 'Sonraki hafta' : 'Next week';
+  String get addMeal => isTr ? 'Öğün ekle' : 'Add meal';
+  String get changeMealSlot => isTr ? 'Öğünü değiştir' : 'Change meal';
+  String get removeFromPlan => isTr ? 'Plandan çıkar' : 'Remove from plan';
+  String weekdayShort(int weekday) {
+    const en = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const tr = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+    final index = (weekday - 1).clamp(0, 6);
+    return isTr ? tr[index] : en[index];
+  }
+
+  String weekRangeLabel(DateTime start, DateTime end) {
+    if (isTr) {
+      return '${start.day}.${start.month} – ${end.day}.${end.month}';
+    }
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    if (start.month == end.month) {
+      return '${months[start.month - 1]} ${start.day} – ${end.day}';
+    }
+    return '${months[start.month - 1]} ${start.day} – ${months[end.month - 1]} ${end.day}';
+  }
 
   String get cookToday => isTr ? 'Bugün pişir' : 'Cook today';
   String get cookTodayHint => isTr
@@ -654,6 +678,102 @@ class AppStrings {
       ? 'Liste boş — bölümler burada görünür.'
       : 'List is empty — aisles appear here.';
 
+  String get dashboard => isTr ? 'Panel' : 'Dashboard';
+  String get myPantry => isTr ? 'Mutfağım' : 'My Pantry';
+  String get discoverRecipes =>
+      isTr ? 'Tarif keşfet' : 'Discover Recipes';
+  String get mealPlanner => isTr ? 'Öğün planı' : 'Meal Planner';
+  String get aiAssistant => isTr ? 'AI Asistan' : 'AI Assistant';
+  String get profileAndSettings =>
+      isTr ? 'Profil ve ayarlar' : 'Profile and Settings';
+  String get profileSettingsHint => isTr
+      ? 'Hesap, görünüm ve mutfak tercihlerini yönet.'
+      : 'Manage your account, appearance, and kitchen preferences.';
+  String get account => isTr ? 'Hesap' : 'Account';
+  String get appearance => isTr ? 'Görünüm' : 'Appearance';
+  String get activity => isTr ? 'Aktivite' : 'Activity';
+  String get collapseSidebar =>
+      isTr ? 'Menüyü daralt' : 'Collapse sidebar';
+  String get expandSidebar => isTr ? 'Menüyü aç' : 'Expand sidebar';
+  String get collapseAssistant =>
+      isTr ? 'Asistanı gizle' : 'Collapse assistant';
+  String get expandAssistant =>
+      isTr ? 'Asistanı göster' : 'Expand assistant';
+  String get openAssistant =>
+      isTr ? 'Asistanı tam ekran aç' : 'Open assistant';
+  String get kitchenWorkspace =>
+      isTr ? 'Mutfak çalışma alanı' : 'Kitchen workspace';
+  String get totalPantryIngredients =>
+      isTr ? 'Mutfak malzemesi' : 'Pantry ingredients';
+  String get availableRecipes =>
+      isTr ? 'Mevcut tarifler' : 'Available recipes';
+  String get favoriteRecipes =>
+      isTr ? 'Favori tarifler' : 'Favorite recipes';
+  String get upcomingMealPlans =>
+      isTr ? 'Yaklaşan öğünler' : 'Upcoming meal plans';
+  String get pantryManagement =>
+      isTr ? 'Mutfak yönetimi' : 'Pantry management';
+  String get pantryManagementHint => isTr
+      ? 'Malzemeleri ekle, tara ve stokları güncelle.'
+      : 'Add, scan, and update the ingredients you have.';
+  String get recipeDiscovery =>
+      isTr ? 'Tarif keşfi' : 'Recipe discovery';
+  String get recipeDiscoveryHint => isTr
+      ? 'Mutfağına uyan tarifleri fotoğraflarıyla incele.'
+      : 'Browse recipes that match your pantry, with photography.';
+  String get mealPlanning => isTr ? 'Öğün planlama' : 'Meal planning';
+  String get mealPlanningHint => isTr
+      ? 'Haftalık öğünlerini düzenle ve alışverişi hazırla.'
+      : 'Organize the week and prepare the shopping list.';
+  String get viewAllRecipes =>
+      isTr ? 'Tüm tarifler' : 'View all recipes';
+  String get addToFavorites =>
+      isTr ? 'Favorilere ekle' : 'Add to favorites';
+  String get dishes3d => isTr ? '3D Yemekler' : '3D Dishes';
+  String get dishes3dHint => isTr
+      ? 'FoodsJS eşlemesi olan tarifleri aç. Görselleştirme yalnızca seçince yüklenir.'
+      : 'Open recipes with a FoodsJS mapping. The visualization loads only when you choose a dish.';
+  String get exploreDishes3d =>
+      isTr ? 'Yemekleri 3D keşfet' : 'Explore Dishes in 3D';
+  String get exploreDishes3dHint => isTr
+      ? 'Eşleşen tabakları fotoğraflarıyla gör, sonra 3D aç.'
+      : 'Browse mapped dishes with photography, then open them in 3D.';
+  String get viewAll3dDishes =>
+      isTr ? 'Tüm 3D yemekler' : 'View all 3D dishes';
+  String get no3dDishes =>
+      isTr ? '3D yemek bulunamadı' : 'No 3D dishes found';
+  String get no3dDishesHint => isTr
+      ? 'FoodsJS eşlemesi olan tarifler burada görünür.'
+      : 'Recipes with a FoodsJS mapping appear here.';
+  String get exact3dMatch => isTr ? 'Tam eşleşme' : 'Exact match';
+  String get approximate3dMatch =>
+      isTr ? 'Yaklaşık eşleşme' : 'Approximate match';
+  String get dishes3dManagementHint => isTr
+      ? 'FoodsJS ile eşleşen tarifleri 3D görüntüle.'
+      : 'View FoodsJS-mapped recipes in 3D.';
+  String kitchenOverviewMessage({
+    required int pantryCount,
+    required int recipeCount,
+    required bool recipesReady,
+  }) {
+    if (isTr) {
+      if (pantryCount == 0) {
+        return 'Mutfağın henüz boş. Malzeme ekleyerek tarif eşleşmelerini başlatabilirsin.';
+      }
+      if (!recipesReady) {
+        return 'Mutfağında $pantryCount malzeme var. Tarifler yükleniyor.';
+      }
+      return 'Mutfağında $pantryCount malzeme var. Şu an $recipeCount tarif önerisi hazır.';
+    }
+    if (pantryCount == 0) {
+      return 'Your pantry is empty. Add ingredients to start matching recipes.';
+    }
+    if (!recipesReady) {
+      return 'You have $pantryCount ingredients in the pantry. Recipes are loading.';
+    }
+    return 'You have $pantryCount ingredients in the pantry, with $recipeCount recipe suggestions ready.';
+  }
+
 
   String get addedToMealPlan =>
       isTr ? 'Plana eklendi' : 'Added to meal plan';
@@ -666,6 +786,35 @@ class AppStrings {
   String get shoppingEmptyHint => isTr
       ? 'Tarif detayından eksik malzemeleri ekle.'
       : 'Add missing items from a recipe detail.';
+  String get shoppingHint => isTr
+      ? 'Eksikleri tariflerden ekle veya malzemeyi elle yaz.'
+      : 'Add missing items from recipes, or type an ingredient.';
+  String get addShoppingItem =>
+      isTr ? 'Malzeme ekle' : 'Add ingredient';
+  String get shoppingItemName =>
+      isTr ? 'Malzeme adı' : 'Ingredient name';
+  String get shoppingUnit => isTr ? 'Birim' : 'Unit';
+  String get alreadyOnShoppingList => isTr
+      ? 'Bu malzeme zaten listede.'
+      : 'This ingredient is already on the list.';
+  String get restoredToShopping => isTr
+      ? 'Malzeme yeniden alınacaklara alındı.'
+      : 'Ingredient moved back to the to-buy list.';
+  String shoppingAddedCount(int n) => isTr
+      ? (n == 1 ? '1 malzeme eklendi' : '$n malzeme eklendi')
+      : (n == 1 ? 'Added 1 item' : 'Added $n items');
+  String get removedFromShopping =>
+      isTr ? 'Listeden çıkarıldı' : 'Removed from the list';
+  String get markedPurchased =>
+      isTr ? 'Alındı olarak işaretlendi' : 'Marked as purchased';
+  String get markedUnpurchased =>
+      isTr ? 'Alınmadı olarak işaretlendi' : 'Marked as not purchased';
+  String shoppingRemaining(int n) =>
+      isTr ? '$n alınacak' : '$n to buy';
+  String shoppingPurchased(int n) =>
+      isTr ? '$n alındı' : '$n purchased';
+  String get shoppingNeedName =>
+      isTr ? 'Malzeme adı gerekli.' : 'Enter an ingredient name.';
   String get clearChecked =>
       isTr ? 'İşaretlenenleri sil' : 'Clear checked';
   String get planEmptyDay =>

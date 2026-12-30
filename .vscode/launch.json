@@ -5,30 +5,21 @@
       "name": "FridgeChef (macOS)",
       "request": "launch",
       "type": "dart",
-      "program": "lib/main.dart",
-      "toolArgs": [
-        "--dart-define-from-file=dart_defines.local.json"
-      ]
+      "program": "lib/main.dart"
     },
     {
       "name": "FridgeChef (Chrome)",
       "request": "launch",
       "type": "dart",
       "program": "lib/main.dart",
-      "deviceId": "chrome",
-      "toolArgs": [
-        "--dart-define-from-file=dart_defines.local.json"
-      ]
+      "deviceId": "chrome"
     },
     {
       "name": "FridgeChef (iOS Simulator)",
       "request": "launch",
       "type": "dart",
       "program": "lib/main.dart",
-      "deviceId": "ios",
-      "toolArgs": [
-        "--dart-define-from-file=dart_defines.local.json"
-      ]
+      "deviceId": "ios"
     }
   ]
 }

@@ -7,6 +7,7 @@ import '../models/meal.dart';
 import '../services/recipe_meta.dart';
 import '../theme/app_theme.dart';
 import 'app_empty_state.dart';
+import 'app_motion_widgets.dart';
 import 'foodsjs_availability_badge.dart';
 
 /// Compact recipe tile designed for a 2-column home grid.
@@ -32,7 +33,8 @@ class RecipeCard extends StatelessWidget {
     final heroTag = 'meal-hero-${meal.id}';
     final radius = BorderRadius.circular(AppRadius.lg);
 
-    return DecoratedBox(
+    return AppHoverLift(
+      child: DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
         boxShadow: AppShadows.card(isDark: isDark),
@@ -199,6 +201,7 @@ class RecipeCard extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

@@ -10,12 +10,14 @@ class ScreenHeader extends StatelessWidget {
     this.subtitle,
     this.actions = const [],
     this.bottom,
+    this.leading,
   });
 
   final String title;
   final String? subtitle;
   final List<Widget> actions;
   final Widget? bottom;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +40,7 @@ class ScreenHeader extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                ?leading,
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

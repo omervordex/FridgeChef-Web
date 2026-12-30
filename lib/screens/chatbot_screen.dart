@@ -3,14 +3,21 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../api/meal_api.dart';
+import '../layout/web_page_frame.dart';
 import '../l10n/app_strings.dart';
 import '../providers/favorites_provider.dart';
 import '../providers/pantry_provider.dart';
 import '../services/gemini_service.dart';
 import '../services/match_service.dart';
+import '../theme/app_motion.dart';
+import '../widgets/app_overlays.dart';
 
 class ChatbotScreen extends StatefulWidget {
-  const ChatbotScreen({super.key});
+  const ChatbotScreen({super.key, this.embedded = false});
+
+  /// Compact layout for the desktop assistant panel. Uses the same Gemini
+  /// conversation flow as the full-screen assistant.
+  final bool embedded;
 
   @override
   State<ChatbotScreen> createState() => _ChatbotScreenState();
@@ -64,7 +71,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
   Future<void> _openRecipeByName(String name) async {
     final s = AppStrings.read(context);
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
@@ -132,7 +139,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
   Future<void> _cookModeByName(String name) async {
     final s = AppStrings.read(context);
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
@@ -239,6 +246,95 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final pantry = context.watch<PantryProvider>();
 
+    final conversation = Column(
+      children: [
+        if (widget.embedded)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (pantry.items.isNotEmpty)
+                    IconButton(
+                      tooltip: s.cookNowFromChat,
+                      onPressed: _cookFromPantry,
+                      icon: const Icon(Icons.restaurant_rounded, size: 20),
+                    ),
+                  IconButton(
+                    tooltip: s.clearChat,
+                    onPressed: _messages.isEmpty
+                        ? null
+                        : () {
+                            setState(() => _messages.clear());
+                          },
+                    icon: const Icon(Icons.delete_sweep_outlined, size: 20),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Expanded(
+          child: _messages.isEmpty
+              ? _EmptyChat(
+                  compact: widget.embedded,
+                  onSuggest: pantry.items.isEmpty ? null : _askRecipeSuggestion,
+                )
+              : ListView.builder(
+                  controller: _scrollController,
+                  padding: EdgeInsets.fromLTRB(
+                    widget.embedded ? 12 : 16,
+                    16,
+                    widget.embedded ? 12 : 16,
+                    8,
+                  ),
+                  itemCount: _messages.length + (_isSending ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (index == _messages.length) {
+                      return const _TypingIndicator();
+                    }
+                    return _MessageBubble(
+                      message: _messages[index],
+                      onOpenRecipe: _openRecipeByName,
+                      onFavorite: _favoriteByName,
+                      onCookNow: _cookFromPantry,
+                      onCookMode: _cookModeByName,
+                    );
+                  },
+                ),
+        ),
+        if (pantry.items.isNotEmpty && _messages.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                ActionChip(
+                  avatar: const Icon(Icons.restaurant, size: 18),
+                  label: Text(s.suggestFromPantry),
+                  onPressed: _isSending ? null : _askRecipeSuggestion,
+                ),
+              ],
+            ),
+          ),
+        _ChatInput(
+          controller: _controller,
+          isSending: _isSending,
+          onSend: _send,
+          hint: s.typeMessage,
+          heroTag: widget.embedded ? 'chatSendPanel' : 'chatSend',
+        ),
+      ],
+    );
+
+    if (widget.embedded) {
+      return Material(
+        color: colorScheme.surfaceContainerLowest,
+        child: conversation,
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: Row(
@@ -277,53 +373,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: _messages.isEmpty
-                ? _EmptyChat(
-                    onSuggest:
-                        pantry.items.isEmpty ? null : _askRecipeSuggestion,
-                  )
-                : ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    itemCount: _messages.length + (_isSending ? 1 : 0),
-                    itemBuilder: (context, index) {
-                      if (index == _messages.length) {
-                        return const _TypingIndicator();
-                      }
-                      return _MessageBubble(
-                        message: _messages[index],
-                        onOpenRecipe: _openRecipeByName,
-                        onFavorite: _favoriteByName,
-                        onCookNow: _cookFromPantry,
-                        onCookMode: _cookModeByName,
-                      );
-                    },
-                  ),
-          ),
-          if (pantry.items.isNotEmpty && _messages.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  ActionChip(
-                    avatar: const Icon(Icons.restaurant, size: 18),
-                    label: Text(s.suggestFromPantry),
-                    onPressed: _isSending ? null : _askRecipeSuggestion,
-                  ),
-                ],
-              ),
-            ),
-          _ChatInput(
-            controller: _controller,
-            isSending: _isSending,
-            onSend: _send,
-            hint: s.typeMessage,
-          ),
-        ],
+      body: WebPageFrame(
+        maxWidth: 920,
+        child: conversation,
       ),
     );
   }
@@ -443,8 +495,44 @@ class _MessageBubble extends StatelessWidget {
   }
 }
 
-class _TypingIndicator extends StatelessWidget {
+class _TypingIndicator extends StatefulWidget {
   const _TypingIndicator();
+
+  @override
+  State<_TypingIndicator> createState() => _TypingIndicatorState();
+}
+
+class _TypingIndicatorState extends State<_TypingIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduce(context)) {
+      _pulse.stop();
+      _pulse.value = 1;
+      return;
+    }
+    if (!_pulse.isAnimating) {
+      _pulse.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -460,28 +548,28 @@ class _TypingIndicator extends StatelessWidget {
         ),
         child: SizedBox(
           width: 48,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: List.generate(3, (i) {
-              return TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: 1),
-                duration: Duration(milliseconds: 600 + i * 200),
-                builder: (context, value, child) {
+          child: AnimatedBuilder(
+            animation: _pulse,
+            builder: (context, _) {
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: List.generate(3, (i) {
+                  final t = (_pulse.value + i * 0.18) % 1.0;
+                  final opacity = 0.35 + 0.65 * (1 - (t - 0.5).abs() * 2);
                   return Opacity(
-                    opacity: 0.3 + 0.7 * value,
-                    child: child,
+                    opacity: opacity.clamp(0.35, 1),
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: colorScheme.onSurfaceVariant,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
                   );
-                },
-                child: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: colorScheme.onSurfaceVariant,
-                    shape: BoxShape.circle,
-                  ),
-                ),
+                }),
               );
-            }),
+            },
           ),
         ),
       ),
@@ -495,12 +583,14 @@ class _ChatInput extends StatelessWidget {
     required this.isSending,
     required this.onSend,
     required this.hint,
+    this.heroTag = 'chatSend',
   });
 
   final TextEditingController controller;
   final bool isSending;
   final VoidCallback onSend;
   final String hint;
+  final String heroTag;
 
   @override
   Widget build(BuildContext context) {
@@ -536,7 +626,7 @@ class _ChatInput extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             FloatingActionButton.small(
-              heroTag: 'chatSend',
+              heroTag: heroTag,
               onPressed: isSending ? null : onSend,
               child: isSending
                   ? const SizedBox(
@@ -554,8 +644,9 @@ class _ChatInput extends StatelessWidget {
 }
 
 class _EmptyChat extends StatelessWidget {
-  const _EmptyChat({this.onSuggest});
+  const _EmptyChat({this.onSuggest, this.compact = false});
   final VoidCallback? onSuggest;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -564,20 +655,20 @@ class _EmptyChat extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.all(compact ? 20 : 32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: EdgeInsets.all(compact ? 14 : 20),
               decoration: BoxDecoration(
                 color: colorScheme.primaryContainer.withValues(alpha: 0.4),
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 Icons.smart_toy_rounded,
-                size: 48,
+                size: compact ? 32 : 48,
                 color: colorScheme.primary,
               ),
             ),

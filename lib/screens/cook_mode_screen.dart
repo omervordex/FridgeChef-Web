@@ -5,12 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
+import '../layout/web_page_frame.dart';
 import '../models/meal.dart';
 import '../providers/app_prefs_provider.dart';
 import '../providers/pantry_provider.dart';
 import '../providers/shopping_list_provider.dart';
 import '../services/cooking_steps_parser.dart';
 import '../services/pantry_consume_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_overlays.dart';
 
 class CookModeScreen extends StatefulWidget {
   const CookModeScreen({super.key, required this.meal});
@@ -93,7 +96,7 @@ class _CookModeScreenState extends State<CookModeScreen> {
       pantry: pantry.items,
     );
 
-    final confirm = await showDialog<String>(
+    final confirm = await showAppDialog<String>(
       context: context,
       builder: (context) {
         return StatefulBuilder(
@@ -223,14 +226,27 @@ class _CookModeScreenState extends State<CookModeScreen> {
     if (_steps.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: Text(s.cookMode)),
-        body: Padding(
-          padding: const EdgeInsets.all(24),
+        body: WebPageFrame(
+          maxWidth: 760,
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: SingleChildScrollView(child: Text(widget.meal.instructions))),
-              FilledButton(
-                onPressed: _finishing ? null : _finishCooking,
-                child: Text(s.finishCooking),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Text(
+                    widget.meal.instructions,
+                    style: textTheme.bodyLarge?.copyWith(height: 1.55),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton(
+                  onPressed: _finishing ? null : _finishCooking,
+                  child: Text(s.finishCooking),
+                ),
               ),
             ],
           ),
@@ -240,123 +256,140 @@ class _CookModeScreenState extends State<CookModeScreen> {
 
     final step = _steps[_index];
     final progress = (_done.length) / _steps.length;
+    final desktop = WebPageFrame.isWide(context);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(s.cookMode),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(6),
+          preferredSize: const Size.fromHeight(4),
           child: LinearProgressIndicator(
             value: progress.clamp(0.0, 1.0),
-            minHeight: 6,
+            minHeight: 4,
           ),
         ),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.meal.name,
-              style: textTheme.titleMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
+      body: WebPageFrame(
+        maxWidth: 760,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            desktop ? 24 : 20,
+            desktop ? 20 : 16,
+            desktop ? 24 : 20,
+            desktop ? 20 : 16,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.meal.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.titleMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              s.stepOf(_index + 1, _steps.length),
-              style: textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.4,
+              const SizedBox(height: 6),
+              Text(
+                s.stepOf(_index + 1, _steps.length),
+                style: textTheme.titleLarge,
               ),
-            ),
-            const SizedBox(height: 20),
-            Expanded(
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
+              const SizedBox(height: 14),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 420),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: colorScheme.outlineVariant),
+                  ),
                   child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
                     child: Text(
                       step.text,
-                      style: textTheme.titleLarge?.copyWith(
-                        height: 1.45,
-                        fontWeight: FontWeight.w600,
+                      style: textTheme.bodyLarge?.copyWith(
+                        height: 1.55,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            if (_timerRunning || step.timerMinutes != null) ...[
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.timer_rounded, color: colorScheme.primary),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        _timerRunning
-                            ? _formatTime(_remainingSeconds)
-                            : s.minutesShort(step.timerMinutes ?? 0),
-                        style: textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+              if (_timerRunning || step.timerMinutes != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.timer_rounded,
+                        size: 20,
+                        color: colorScheme.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _timerRunning
+                              ? _formatTime(_remainingSeconds)
+                              : s.minutesShort(step.timerMinutes ?? 0),
+                          style: textTheme.titleMedium?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
-                    ),
-                    if (_timerRunning)
-                      TextButton(onPressed: _stopTimer, child: Text(s.cancel))
-                    else if (step.timerMinutes != null)
-                      FilledButton(
-                        onPressed: () => _startTimer(step.timerMinutes!),
-                        child: Text(s.startTimer),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _index == 0
-                        ? null
-                        : () => setState(() => _index -= 1),
-                    child: Text(s.prevStep),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.tonal(
-                    onPressed: _finishing
-                        ? null
-                        : () {
-                            setState(() => _done.add(step.index));
-                            if (_index < _steps.length - 1) {
-                              setState(() => _index += 1);
-                            } else {
-                              _finishCooking();
-                            }
-                          },
-                    child: Text(
-                      _index < _steps.length - 1
-                          ? s.nextStep
-                          : s.finishCooking,
-                    ),
+                      if (_timerRunning)
+                        TextButton(onPressed: _stopTimer, child: Text(s.cancel))
+                      else if (step.timerMinutes != null)
+                        FilledButton(
+                          onPressed: () => _startTimer(step.timerMinutes!),
+                          child: Text(s.startTimer),
+                        ),
+                    ],
                   ),
                 ),
               ],
-            ),
-          ],
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _index == 0
+                          ? null
+                          : () => setState(() => _index -= 1),
+                      child: Text(s.prevStep),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _finishing
+                          ? null
+                          : () {
+                              setState(() => _done.add(step.index));
+                              if (_index < _steps.length - 1) {
+                                setState(() => _index += 1);
+                              } else {
+                                _finishCooking();
+                              }
+                            },
+                      child: Text(
+                        _index < _steps.length - 1
+                            ? s.nextStep
+                            : s.finishCooking,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

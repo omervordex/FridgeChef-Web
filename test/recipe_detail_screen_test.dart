@@ -168,15 +168,23 @@ void main() {
       ],
     );
 
-    await tester.binding.setSurfaceSize(const Size(430, 1400));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.physicalSize = const Size(430, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
 
     await tester.pumpWidget(
       MultiProvider(
         providers: [
           ChangeNotifierProvider(create: (_) => FavoritesProvider()),
-          ChangeNotifierProvider(create: (_) => MealPlanProvider()),
-          ChangeNotifierProvider(create: (_) => ShoppingListProvider()),
+          ChangeNotifierProvider(
+            create: (_) => MealPlanProvider(userId: 'test-user'),
+          ),
+          ChangeNotifierProvider(
+            create: (_) => ShoppingListProvider(userId: 'test-user'),
+          ),
           ChangeNotifierProvider(create: (_) => AppPrefsProvider()),
           ChangeNotifierProvider(create: (_) => LocaleProvider()),
         ],
@@ -251,6 +259,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(shopping.items.map((e) => e.name), contains('Soy Sauce'));
+    expect(shopping.items.single.quantity, '1 tbsp');
     expect(find.text('Added to shopping list'), findsOneWidget);
   });
 

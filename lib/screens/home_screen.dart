@@ -11,9 +11,14 @@ import '../providers/auth_provider.dart';
 import '../providers/pantry_provider.dart';
 import '../providers/recipe_provider.dart';
 import '../services/recipe_meta.dart';
+import '../layout/web_page_frame.dart';
 import '../theme/app_theme.dart';
+import '../widgets/recipe_card.dart';
 import '../foodsjs/foodsjs_recipe_map.dart';
+import '../theme/app_motion.dart';
 import '../widgets/app_empty_state.dart';
+import '../widgets/app_motion_widgets.dart';
+import '../widgets/app_overlays.dart';
 import '../widgets/brand_illustrations.dart';
 import '../widgets/foodsjs_availability_badge.dart';
 import '../widgets/ingredient_image.dart';
@@ -42,7 +47,19 @@ class _HomeScreenState extends State<HomeScreen>
     _entrance = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 720),
-    )..forward();
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduce(context)) {
+      _entrance.value = 1;
+      return;
+    }
+    if (_entrance.status == AnimationStatus.dismissed) {
+      _entrance.forward();
+    }
   }
 
   @override
@@ -71,7 +88,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _showFiltersSheet() async {
     final s = AppStrings.read(context);
-    await showModalBottomSheet<void>(
+    await showAppModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -252,6 +269,8 @@ class _HomeScreenState extends State<HomeScreen>
     final colorScheme = Theme.of(context).colorScheme;
     final topInset = MediaQuery.paddingOf(context).top;
     final now = DateTime.now();
+    final wide = WebPageFrame.isWide(context);
+    final discoverMode = GoRouterState.of(context).uri.path == '/discover';
 
     if (prefs.ready && !_dietApplied) {
       _dietApplied = true;
@@ -320,7 +339,8 @@ class _HomeScreenState extends State<HomeScreen>
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      body: RefreshIndicator(
+      body: WebPageFrame(
+        child: RefreshIndicator(
         onRefresh: _refreshSuggestions,
         edgeOffset: topInset + 8,
         child: CustomScrollView(
@@ -338,8 +358,10 @@ class _HomeScreenState extends State<HomeScreen>
                   animation: _entrance,
                   interval: const Interval(0, 0.35, curve: Curves.easeOut),
                   child: _HomeHeader(
-                    greeting: s.greetingForHour(now.hour, auth.displayName),
-                    dateLabel: s.homeDate(now),
+                    greeting: discoverMode
+                        ? s.discoverRecipes
+                        : s.greetingForHour(now.hour, auth.displayName),
+                    dateLabel: discoverMode ? s.recipeDiscoveryHint : s.homeDate(now),
                     initial: auth.displayName.isNotEmpty
                         ? auth.displayName[0].toUpperCase()
                         : 'C',
@@ -413,6 +435,7 @@ class _HomeScreenState extends State<HomeScreen>
                         refreshLabel: s.refresh,
                         loadFailedTitle: s.loadRecipesFailed,
                         onRetry: () => _submitSearch(_searchController.text),
+                        grid: wide,
                       ),
                     ] else ...[
                       if (busy && featured == null)
@@ -473,11 +496,24 @@ class _HomeScreenState extends State<HomeScreen>
                                 refreshLabel: s.refresh,
                                 loadFailedTitle: s.loadRecipesFailed,
                                 onRetry: _refreshSuggestions,
-                                horizontal: true,
+                                horizontal: !wide,
+                                grid: wide,
                               ),
                             ],
                           ),
                         ),
+                      const SizedBox(height: AppSpacing.xl),
+                      _HomeEntrance(
+                        animation: _entrance,
+                        interval:
+                            const Interval(0.34, 0.74, curve: Curves.easeOut),
+                        child: _AiAssistantCard(
+                          title: s.dishes3d,
+                          body: s.dishes3dHint,
+                          actionLabel: s.viewAll3dDishes,
+                          onTap: () => context.go('/dishes-3d'),
+                        ),
+                      ),
                       const SizedBox(height: AppSpacing.xl),
                       _HomeEntrance(
                         animation: _entrance,
@@ -517,6 +553,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -985,6 +1022,7 @@ class _RecipeResults extends StatelessWidget {
     required this.loadFailedTitle,
     required this.onRetry,
     this.horizontal = false,
+    this.grid = false,
   });
 
   final bool busy;
@@ -997,20 +1035,21 @@ class _RecipeResults extends StatelessWidget {
   final String loadFailedTitle;
   final VoidCallback onRetry;
   final bool horizontal;
+  final bool grid;
 
   @override
   Widget build(BuildContext context) {
     if (busy) {
-      return horizontal
-          ? const _HorizontalRecipeSkeleton()
-          : const RecipeSkeletonGrid();
+      return grid || !horizontal
+          ? const RecipeSkeletonGrid()
+          : const _HorizontalRecipeSkeleton();
     }
     if (error != null && list.isEmpty) {
       return AppEmptyState(
         icon: Icons.wifi_off_rounded,
         illustration: EmptyIllustrationKind.recipes,
         title: loadFailedTitle,
-        message: error!,
+        message: AppStrings.of(context).userFacingError(error!),
         actionLabel: retryLabel,
         onAction: onRetry,
       );
@@ -1023,6 +1062,30 @@ class _RecipeResults extends StatelessWidget {
         message: emptyMessage,
         actionLabel: refreshLabel,
         onAction: onRetry,
+      );
+    }
+    if (grid) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = WebPageFrame.gridColumns(constraints.maxWidth);
+          return GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: list.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: 16,
+              crossAxisSpacing: 16,
+              childAspectRatio: columns == 1 ? 1.2 : 0.78,
+            ),
+            itemBuilder: (context, index) {
+              return AppFadeIn(
+                delay: Duration(milliseconds: (index.clamp(0, 5) * 30)),
+                child: RecipeCard(match: list[index]),
+              );
+            },
+          );
+        },
       );
     }
     if (horizontal) {

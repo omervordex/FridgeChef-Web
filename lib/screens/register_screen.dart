@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
 import '../providers/auth_provider.dart';
+import '../router/auth_redirect.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -41,10 +42,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     if (!mounted) return;
     if (ok) {
-      context.go('/home');
-    } else if (auth.error != null) {
+      final from = GoRouterState.of(context).uri.queryParameters['from'];
+      context.go(isSafeAuthReturnPath(from) ? from! : '/home');
+    } else if (auth.errorCause != null || auth.error != null) {
+      final s = AppStrings.read(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(auth.error!)),
+        SnackBar(
+          content: Text(s.authError(auth.errorCause ?? auth.error!)),
+        ),
       );
     }
   }

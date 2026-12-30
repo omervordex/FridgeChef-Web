@@ -11,9 +11,12 @@ import '../providers/favorites_provider.dart';
 import '../providers/pantry_provider.dart';
 import '../services/match_service.dart';
 import '../widgets/app_empty_state.dart';
+import '../widgets/app_motion_widgets.dart';
 import '../widgets/brand_illustrations.dart';
 import '../widgets/foodsjs_availability_badge.dart';
+import '../layout/web_page_frame.dart';
 import '../widgets/screen_header.dart';
+import '../widgets/app_overlays.dart';
 
 enum _FavSort { newest, leastUsed }
 
@@ -31,7 +34,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
   Future<void> _openFavorite(BuildContext context, String mealId) async {
     final s = AppStrings.read(context);
-    showDialog<void>(
+    showAppDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => const Center(child: CircularProgressIndicator()),
@@ -76,7 +79,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   ) async {
     final s = AppStrings.read(context);
     final controller = TextEditingController(text: current.join(', '));
-    final saved = await showDialog<bool>(
+    final saved = await showAppDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(s.tags),
@@ -114,7 +117,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   Future<void> _createCollection() async {
     final s = AppStrings.read(context);
     final controller = TextEditingController();
-    final name = await showDialog<String>(
+    final name = await showAppDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(s.newCollection),
@@ -151,7 +154,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     final updated = context.read<AppPrefsProvider>().collectionNames;
     if (updated.isEmpty) return;
 
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showAppModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (context) {
@@ -234,7 +237,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     items = _sorted(items, prefs);
 
     return Scaffold(
-      body: Column(
+      body: WebPageFrame(
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ScreenHeader(
@@ -343,7 +347,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                     icon: Icons.wifi_off_rounded,
                     illustration: EmptyIllustrationKind.favorites,
                     title: s.loadRecipesFailed,
-                    message: favorites.error!,
+                    message: s.userFacingError(favorites.error!),
                   );
                 }
                 if (items.isEmpty) {
@@ -355,25 +359,30 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                   );
                 }
 
-                return GridView.builder(
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns =
+                        WebPageFrame.gridColumns(constraints.maxWidth);
+                    return GridView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
                   itemCount: items.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 0.78,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    mainAxisSpacing: 16,
+                    crossAxisSpacing: 16,
+                    childAspectRatio: columns == 1 ? 1.2 : 0.78,
                   ),
                   itemBuilder: (context, index) {
                     final item = items[index];
-                    return Material(
+                    return AppHoverLift(
+                      child: Material(
                       color: colorScheme.surfaceContainerLowest,
                       borderRadius: BorderRadius.circular(16),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: () => _openFavorite(context, item.mealId),
                         onLongPress: () async {
-                          final action = await showModalBottomSheet<String>(
+                          final action = await showAppModalBottomSheet<String>(
                             context: context,
                             showDragHandle: true,
                             builder: (context) => SafeArea(
@@ -493,6 +502,9 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                           ],
                         ),
                       ),
+                    ),
+                    );
+                  },
                     );
                   },
                 );
@@ -500,6 +512,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

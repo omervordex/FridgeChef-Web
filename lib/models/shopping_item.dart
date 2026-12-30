@@ -5,6 +5,8 @@ class ShoppingItem {
     this.checked = false,
     this.fromMealId,
     this.fromMealName,
+    this.quantity,
+    this.unit,
   });
 
   final String id;
@@ -12,6 +14,16 @@ class ShoppingItem {
   final bool checked;
   final String? fromMealId;
   final String? fromMealName;
+  final String? quantity;
+  final String? unit;
+
+  String get quantityLabel {
+    final qty = quantity?.trim() ?? '';
+    final measure = unit?.trim() ?? '';
+    if (qty.isEmpty) return measure;
+    if (measure.isEmpty) return qty;
+    return '$qty $measure';
+  }
 
   ShoppingItem copyWith({
     String? id,
@@ -19,6 +31,8 @@ class ShoppingItem {
     bool? checked,
     String? fromMealId,
     String? fromMealName,
+    String? quantity,
+    String? unit,
   }) {
     return ShoppingItem(
       id: id ?? this.id,
@@ -26,6 +40,8 @@ class ShoppingItem {
       checked: checked ?? this.checked,
       fromMealId: fromMealId ?? this.fromMealId,
       fromMealName: fromMealName ?? this.fromMealName,
+      quantity: quantity ?? this.quantity,
+      unit: unit ?? this.unit,
     );
   }
 
@@ -35,6 +51,8 @@ class ShoppingItem {
         'checked': checked,
         'fromMealId': fromMealId,
         'fromMealName': fromMealName,
+        'quantity': quantity,
+        'unit': unit,
       };
 
   factory ShoppingItem.fromJson(Map<String, dynamic> json) {
@@ -44,6 +62,8 @@ class ShoppingItem {
       checked: json['checked'] as bool? ?? false,
       fromMealId: json['fromMealId'] as String?,
       fromMealName: json['fromMealName'] as String?,
+      quantity: json['quantity'] as String?,
+      unit: json['unit'] as String?,
     );
   }
 }

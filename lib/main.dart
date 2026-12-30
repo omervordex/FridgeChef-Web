@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     hide GlobalMaterialLocalizations, GlobalCupertinoLocalizations;
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'firebase_options.dart';
@@ -18,6 +19,7 @@ import 'providers/recipe_provider.dart';
 import 'providers/shopping_list_provider.dart';
 import 'providers/theme_provider.dart';
 import 'router/app_router.dart';
+import 'services/app_check_service.dart';
 import 'services/auth_service.dart';
 import 'services/camera_web_register.dart'
     if (dart.library.io) 'services/camera_web_register_stub.dart';
@@ -34,13 +36,29 @@ Future<void> main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
+  // App Check must be active before any Firebase AI Logic request.
+  try {
+    await AppCheckService.instance.ensureActivated();
+  } catch (_) {
+    // Keep the rest of the app available. GeminiService refuses AI requests
+    // until App Check is successfully activated.
+  }
+
   if (kIsWeb) {
     await FirebaseAuth.instance.setPersistence(Persistence.LOCAL);
   }
 
   await AuthService.instance.ensureInitialized();
-  // Fallback when run without --dart-define-from-file (reads local JSON / env).
-  await GeminiService.instance.ensureInitialized();
+  // Wait for the first auth restoration event so a refresh does not treat a
+  // persisted Firebase session as signed out.
+  try {
+    await AuthService.instance.authStateChanges.first.timeout(
+      const Duration(seconds: 8),
+    );
+  } catch (_) {}
+  try {
+    await GeminiService.instance.ensureInitialized();
+  } catch (_) {}
   await NotificationService.instance.init();
 
   runApp(const FridgeChefApp());
@@ -54,20 +72,39 @@ class FridgeChefApp extends StatefulWidget {
 }
 
 class _FridgeChefAppState extends State<FridgeChefApp> {
-  late final _router = createAppRouter();
+  late final AuthProvider _authProvider;
+  late final GoRouter _router;
+
+  @override
+  void initState() {
+    super.initState();
+    _authProvider = AuthProvider();
+    _router = createAppRouter(auth: _authProvider);
+  }
+
+  @override
+  void dispose() {
+    _router.dispose();
+    _authProvider.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider.value(value: _authProvider),
         ChangeNotifierProvider(create: (_) => PantryProvider()),
         ChangeNotifierProvider(create: (_) => FavoritesProvider()),
         ChangeNotifierProvider(create: (_) => RecipeProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => LocaleProvider()),
-        ChangeNotifierProvider(create: (_) => MealPlanProvider()),
-        ChangeNotifierProvider(create: (_) => ShoppingListProvider()),
+        ChangeNotifierProvider(
+          create: (_) => MealPlanProvider(authService: AuthService.instance),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => ShoppingListProvider(authService: AuthService.instance),
+        ),
         ChangeNotifierProvider(create: (_) => AppPrefsProvider()),
       ],
       child: Consumer2<ThemeProvider, LocaleProvider>(

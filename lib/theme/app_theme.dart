@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'app_colors.dart';
+import 'app_motion.dart';
 import 'app_radius.dart';
 import 'app_spacing.dart';
 import 'app_typography.dart';
@@ -118,6 +119,15 @@ class AppTheme {
       scaffoldBackgroundColor: scheme.surface,
       canvasColor: scheme.surface,
       splashFactory: InkSparkle.splashFactory,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.macOS: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+        },
+      ),
       appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: 0,
@@ -242,6 +252,17 @@ class AppTheme {
           shape: buttonShape,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           textStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+          animationDuration: AppMotion.fast,
+        ).copyWith(
+          overlayColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed)) {
+              return scheme.onPrimary.withValues(alpha: 0.12);
+            }
+            if (states.contains(WidgetState.hovered)) {
+              return scheme.onPrimary.withValues(alpha: 0.08);
+            }
+            return null;
+          }),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -261,12 +282,14 @@ class AppTheme {
           side: BorderSide(color: scheme.outlineVariant),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           textStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+          animationDuration: AppMotion.fast,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: scheme.primary,
           textStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+          animationDuration: AppMotion.fast,
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -341,6 +364,7 @@ class AppTheme {
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
           foregroundColor: scheme.onSurface,
+          animationDuration: AppMotion.fast,
         ),
       ),
       switchTheme: SwitchThemeData(

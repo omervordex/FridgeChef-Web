@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
+import '../layout/app_breakpoints.dart';
+import '../layout/web_page_frame.dart';
 import '../providers/app_prefs_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/favorites_provider.dart';
@@ -14,7 +16,9 @@ import '../providers/recipe_provider.dart';
 import '../providers/shopping_list_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/recipe_meta.dart';
+import '../theme/app_theme.dart';
 import '../widgets/screen_header.dart';
+import '../widgets/app_overlays.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -24,7 +28,7 @@ class ProfileScreen extends StatelessWidget {
     final auth = context.read<AuthProvider>();
     final controller = TextEditingController(text: auth.displayName);
 
-    final saved = await showDialog<bool>(
+    final saved = await showAppDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(s.editName),
@@ -55,9 +59,38 @@ class ProfileScreen extends StatelessWidget {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(ok ? s.nameUpdated : (auth.error ?? s.failed)),
+        content: Text(
+          ok
+              ? s.nameUpdated
+              : s.authError(auth.errorCause ?? auth.error ?? s.failed),
+        ),
       ),
     );
+  }
+
+  Future<void> _logout(BuildContext context) async {
+    final strings = AppStrings.read(context);
+    final confirm = await showAppDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(strings.logoutConfirmTitle),
+        content: Text(strings.logoutConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(strings.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(strings.logout),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !context.mounted) return;
+    await context.read<AuthProvider>().logout();
+    if (!context.mounted) return;
+    context.go('/login');
   }
 
   @override
@@ -71,8 +104,11 @@ class ProfileScreen extends StatelessWidget {
     final pantry = context.watch<PantryProvider>();
     final plan = context.watch<MealPlanProvider>();
     final shopping = context.watch<ShoppingListProvider>();
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final width = MediaQuery.sizeOf(context).width;
+    final desktop = AppBreakpoints.useDesktopShell(width);
+    final pagePad = desktop ? 28.0 : AppSpacing.page;
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    final bottomPad = desktop ? 28.0 : 96 + bottomSafe;
 
     final preferenceChips = <String>[
       if (prefs.defaultVegetarian) s.vegetarian,
@@ -89,591 +125,390 @@ class ProfileScreen extends StatelessWidget {
     ];
 
     return Scaffold(
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          ScreenHeader(
-            title: s.profile,
-            actions: [
-              IconButton(
-                tooltip: s.editName,
-                onPressed: () => _editName(context),
-                icon: const Icon(Icons.edit_outlined),
-              ),
-            ],
-            bottom: Row(
-              children: [
-                CircleAvatar(
-                  radius: 28,
-                  backgroundColor: colorScheme.primaryContainer,
-                  child: Text(
-                    auth.displayName.isNotEmpty
-                        ? auth.displayName[0].toUpperCase()
-                        : '?',
-                    style: textTheme.titleLarge?.copyWith(
-                      color: colorScheme.onPrimaryContainer,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        auth.displayName,
-                        style: textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        auth.email ?? '',
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
+      body: WebPageFrame(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ScreenHeader(
+              title: s.profileAndSettings,
+              subtitle: s.profileSettingsHint,
+              actions: [
+                IconButton(
+                  tooltip: s.editName,
+                  onPressed: () => _editName(context),
+                  icon: const Icon(Icons.edit_outlined),
                 ),
               ],
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  s.yourKitchen,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatTile(
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final twoCol = constraints.maxWidth >= 860;
+                  final identity = _IdentityCard(
+                    name: auth.displayName,
+                    email: auth.email ?? '',
+                    editLabel: s.editName,
+                    onEdit: () => _editName(context),
+                  );
+                  final kitchen = _KitchenCard(
+                    title: s.yourKitchen,
+                    openedLabel: '${s.recipesOpened}: ${prefs.recipesOpenedCount}',
+                    stats: [
+                      _StatSpec(
                         icon: Icons.favorite_rounded,
                         label: s.favorites,
                         value: '${favorites.count}',
                         onTap: () => context.go('/favorites'),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _StatTile(
+                      _StatSpec(
                         icon: Icons.kitchen_rounded,
                         label: s.pantry,
                         value: '${pantry.count}',
                         onTap: () => context.go('/pantry'),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _StatTile(
+                      _StatSpec(
                         icon: Icons.calendar_month_rounded,
                         label: s.thisWeek,
                         value: '${plan.thisWeekCount}',
                         onTap: () => context.go('/plan'),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _StatTile(
+                      _StatSpec(
                         icon: Icons.shopping_cart_rounded,
                         label: s.shoppingList,
                         value: '${shopping.uncheckedCount}',
                         onTap: () => context.push('/shopping'),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '${s.recipesOpened}: ${prefs.recipesOpenedCount}',
-                    style: textTheme.labelMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 22),
-                Text(
-                  s.quickAccess,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    ActionChip(
-                      avatar: const Icon(Icons.favorite_outline, size: 18),
-                      label: Text(s.favorites),
-                      onPressed: () => context.go('/favorites'),
-                    ),
-                    ActionChip(
-                      avatar: const Icon(Icons.calendar_month_outlined, size: 18),
-                      label: Text(s.mealPlan),
-                      onPressed: () => context.go('/plan'),
-                    ),
-                    ActionChip(
-                      avatar: const Icon(Icons.shopping_cart_outlined, size: 18),
-                      label: Text(s.shoppingList),
-                      onPressed: () => context.push('/shopping'),
-                    ),
-                    ActionChip(
-                      avatar: const Icon(Icons.kitchen_outlined, size: 18),
-                      label: Text(s.pantry),
-                      onPressed: () => context.go('/pantry'),
-                    ),
-                    ActionChip(
-                      avatar: const Icon(Icons.home_outlined, size: 18),
-                      label: Text(s.home),
-                      onPressed: () => context.go('/home'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        s.recentlyViewed,
-                        style: textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: colorScheme.onSurfaceVariant,
+                    ],
+                    quickAccessLabel: s.quickAccess,
+                    quickAccess: [
+                      _QuickLink(
+                        icon: Icons.favorite_outline,
+                        label: s.favorites,
+                        onTap: () => context.go('/favorites'),
+                      ),
+                      _QuickLink(
+                        icon: Icons.calendar_month_outlined,
+                        label: s.mealPlan,
+                        onTap: () => context.go('/plan'),
+                      ),
+                      _QuickLink(
+                        icon: Icons.shopping_cart_outlined,
+                        label: s.shoppingList,
+                        onTap: () => context.push('/shopping'),
+                      ),
+                      _QuickLink(
+                        icon: Icons.kitchen_outlined,
+                        label: s.pantry,
+                        onTap: () => context.go('/pantry'),
+                      ),
+                      _QuickLink(
+                        icon: Icons.home_outlined,
+                        label: s.home,
+                        onTap: () => context.go('/home'),
+                      ),
+                    ],
+                  );
+                  final activity = _ActivityCard(
+                    recentTitle: s.recentlyViewed,
+                    recentEmpty: s.noRecentYet,
+                    recent: prefs.recent.take(10).toList(),
+                    collectionsTitle: s.collections,
+                    collectionsEmpty: s.noCollectionsYet,
+                    collections: [
+                      for (final name in prefs.collectionNames)
+                        (
+                          name,
+                          s.collectionCount(prefs.collections[name]?.length ?? 0),
                         ),
-                      ),
-                    ),
-                    if (prefs.recent.isNotEmpty)
-                      TextButton(
-                        onPressed: () => context.go('/home'),
-                        child: Text(s.home),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (prefs.recent.isEmpty)
-                  Text(
-                    s.noRecentYet,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  )
-                else
-                  SizedBox(
-                    height: 104,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: prefs.recent.length.clamp(0, 10),
-                      separatorBuilder: (_, _) => const SizedBox(width: 10),
-                      itemBuilder: (context, index) {
-                        final item = prefs.recent[index];
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => context.push('/recipe/${item.mealId}'),
-                          child: SizedBox(
-                            width: 76,
-                            child: Column(
+                    ],
+                    cookedTitle: s.cookedHistory,
+                    cookedCount: s.cookedTimes(prefs.recipesCookedCount),
+                    cookedEmpty: s.noCookHistory,
+                    cooked: prefs.cookedHistory.take(8).toList(),
+                    ratingFor: prefs.ratingFor,
+                    onOpenRecipe: (id) => context.push('/recipe/$id'),
+                    onOpenFavorites: () => context.go('/favorites'),
+                    favoritesLabel: s.favorites,
+                  );
+                  final settings = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _SettingsCard(
+                        title: s.appearance,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _FieldLabel(s.language),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
                               children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: item.image.isEmpty
-                                      ? ColoredBox(
-                                          color:
-                                              colorScheme.surfaceContainerHigh,
-                                          child: const SizedBox(
-                                            width: 68,
-                                            height: 68,
-                                            child: Icon(Icons.restaurant),
-                                          ),
-                                        )
-                                      : CachedNetworkImage(
-                                          imageUrl: item.image,
-                                          width: 68,
-                                          height: 68,
-                                          fit: BoxFit.cover,
-                                          memCacheWidth: 136,
-                                        ),
+                                ChoiceChip(
+                                  selected: locale.language == AppLanguage.en,
+                                  label: Text(s.english),
+                                  onSelected: (_) => context
+                                      .read<LocaleProvider>()
+                                      .setLanguage(AppLanguage.en),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  item.mealName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: textTheme.labelSmall,
+                                ChoiceChip(
+                                  selected: locale.language == AppLanguage.tr,
+                                  label: Text(s.turkish),
+                                  onSelected: (_) => context
+                                      .read<LocaleProvider>()
+                                      .setLanguage(AppLanguage.tr),
                                 ),
                               ],
                             ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        s.collections,
-                        style: textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => context.go('/favorites'),
-                      child: Text(s.favorites),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (prefs.collectionNames.isEmpty)
-                  Text(
-                    s.noCollectionsYet,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  )
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final name in prefs.collectionNames)
-                        ActionChip(
-                          avatar: const Icon(Icons.folder_outlined, size: 18),
-                          label: Text(
-                            '$name · ${s.collectionCount(prefs.collections[name]?.length ?? 0)}',
-                          ),
-                          onPressed: () => context.go('/favorites'),
-                        ),
-                    ],
-                  ),
-                const SizedBox(height: 24),
-                Text(
-                  s.preferenceSummary,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (preferenceChips.isEmpty)
-                  Text(
-                    s.dietPrefsHint,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  )
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final label in preferenceChips)
-                        Chip(
-                          visualDensity: VisualDensity.compact,
-                          label: Text(label),
-                        ),
-                    ],
-                  ),
-                const SizedBox(height: 20),
-                Text(
-                  s.defaultCuisine,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  s.defaultCuisineHint,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 38,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: RecipeProvider.areas.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final area = RecipeProvider.areas[index];
-                      final selected = prefs.defaultArea == area;
-                      return ChoiceChip(
-                        selected: selected,
-                        label: Text(s.areaLabel(area)),
-                        onSelected: (_) async {
-                          await context
-                              .read<AppPrefsProvider>()
-                              .setDefaultArea(area);
-                          if (!context.mounted) return;
-                          context.read<RecipeProvider>().setArea(area);
-                        },
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 28),
-                Text(
-                  s.language,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SegmentedButton<AppLanguage>(
-                  segments: [
-                    ButtonSegment(
-                      value: AppLanguage.en,
-                      label: Text(s.english),
-                    ),
-                    ButtonSegment(
-                      value: AppLanguage.tr,
-                      label: Text(s.turkish),
-                    ),
-                  ],
-                  selected: {locale.language},
-                  onSelectionChanged: (value) {
-                    context.read<LocaleProvider>().setLanguage(value.first);
-                  },
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  s.theme,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SegmentedButton<ThemeMode>(
-                  segments: [
-                    ButtonSegment(
-                      value: ThemeMode.system,
-                      label: Text(s.auto),
-                      icon: const Icon(Icons.brightness_auto_rounded),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.light,
-                      label: Text(s.light),
-                      icon: const Icon(Icons.light_mode_rounded),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.dark,
-                      label: Text(s.dark),
-                      icon: const Icon(Icons.dark_mode_rounded),
-                    ),
-                  ],
-                  selected: {theme.mode},
-                  onSelectionChanged: (value) {
-                    context.read<ThemeProvider>().setMode(value.first);
-                  },
-                ),
-                const SizedBox(height: 28),
-                Text(
-                  s.cookedHistory,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  s.cookedTimes(prefs.recipesCookedCount),
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (prefs.cookedHistory.isEmpty)
-                  Text(
-                    s.noCookHistory,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  )
-                else
-                  ...prefs.cookedHistory.take(8).map((cook) {
-                    final rating = prefs.ratingFor(cook.mealId);
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: cook.image.isEmpty
-                          ? const Icon(Icons.restaurant)
-                          : ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: Image.network(
-                                cook.image,
-                                width: 44,
-                                height: 44,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    const Icon(Icons.restaurant),
-                              ),
+                            const SizedBox(height: 16),
+                            _FieldLabel(s.theme),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                ChoiceChip(
+                                  avatar: const Icon(
+                                    Icons.brightness_auto_rounded,
+                                    size: 16,
+                                  ),
+                                  selected: theme.mode == ThemeMode.system,
+                                  label: Text(s.auto),
+                                  onSelected: (_) => context
+                                      .read<ThemeProvider>()
+                                      .setMode(ThemeMode.system),
+                                ),
+                                ChoiceChip(
+                                  avatar: const Icon(
+                                    Icons.light_mode_rounded,
+                                    size: 16,
+                                  ),
+                                  selected: theme.mode == ThemeMode.light,
+                                  label: Text(s.light),
+                                  onSelected: (_) => context
+                                      .read<ThemeProvider>()
+                                      .setMode(ThemeMode.light),
+                                ),
+                                ChoiceChip(
+                                  avatar: const Icon(
+                                    Icons.dark_mode_rounded,
+                                    size: 16,
+                                  ),
+                                  selected: theme.mode == ThemeMode.dark,
+                                  label: Text(s.dark),
+                                  onSelected: (_) => context
+                                      .read<ThemeProvider>()
+                                      .setMode(ThemeMode.dark),
+                                ),
+                              ],
                             ),
-                      title: Text(
-                        cook.mealName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                          ],
+                        ),
                       ),
-                      subtitle: Text(
-                        '${cook.cookedAt.day}.${cook.cookedAt.month}.${cook.cookedAt.year}'
-                        '${rating > 0 ? ' · ${'★' * rating}' : ''}',
+                      const SizedBox(height: 12),
+                      _SettingsCard(
+                        title: s.dietPrefs,
+                        subtitle: s.dietPrefsHint,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _FieldLabel(s.preferenceSummary),
+                            const SizedBox(height: 8),
+                            if (preferenceChips.isEmpty)
+                              Text(
+                                s.dietPrefsHint,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                              )
+                            else
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final label in preferenceChips)
+                                    Chip(
+                                      visualDensity: VisualDensity.compact,
+                                      label: Text(label),
+                                    ),
+                                ],
+                              ),
+                            const SizedBox(height: 16),
+                            _FieldLabel(s.defaultCuisine),
+                            const SizedBox(height: 4),
+                            Text(
+                              s.defaultCuisineHint,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final area in RecipeProvider.areas)
+                                  ChoiceChip(
+                                    selected: prefs.defaultArea == area,
+                                    label: Text(s.areaLabel(area)),
+                                    onSelected: (_) async {
+                                      await context
+                                          .read<AppPrefsProvider>()
+                                          .setDefaultArea(area);
+                                      if (!context.mounted) return;
+                                      context.read<RecipeProvider>().setArea(area);
+                                    },
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(s.vegetarian),
+                              value: prefs.defaultVegetarian,
+                              onChanged: (v) async {
+                                await context
+                                    .read<AppPrefsProvider>()
+                                    .setDefaultVegetarian(v);
+                                if (!context.mounted) return;
+                                final p = context.read<AppPrefsProvider>();
+                                context.read<RecipeProvider>().applyDietDefaults(
+                                      vegetarian: p.defaultVegetarian,
+                                      allergens: p.defaultExcludeAllergens,
+                                    );
+                              },
+                            ),
+                            _FieldLabel(s.allergens),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final entry in [
+                                  (RecipeAllergen.dairy, s.dairyAllergen),
+                                  (RecipeAllergen.egg, s.eggAllergen),
+                                  (RecipeAllergen.gluten, s.glutenAllergen),
+                                  (RecipeAllergen.nut, s.nutAllergen),
+                                  (RecipeAllergen.shellfish, s.shellfishAllergen),
+                                  (RecipeAllergen.soy, s.soyAllergen),
+                                ])
+                                  FilterChip(
+                                    selected: prefs.defaultExcludeAllergens
+                                        .contains(entry.$1),
+                                    label: Text(entry.$2),
+                                    onSelected: (_) async {
+                                      await context
+                                          .read<AppPrefsProvider>()
+                                          .toggleDefaultAllergen(entry.$1);
+                                      if (!context.mounted) return;
+                                      final p = context.read<AppPrefsProvider>();
+                                      context
+                                          .read<RecipeProvider>()
+                                          .applyDietDefaults(
+                                            vegetarian: p.defaultVegetarian,
+                                            allergens: p.defaultExcludeAllergens,
+                                          );
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
-                      onTap: () => context.push('/recipe/${cook.mealId}'),
-                    );
-                  }),
-                const SizedBox(height: 28),
-                Text(
-                  s.notifications,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(s.notifyExpiry),
-                  value: prefs.notifyExpiry,
-                  onChanged: (v) =>
-                      context.read<AppPrefsProvider>().setNotifyExpiry(v),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(s.notifyPlan),
-                  value: prefs.notifyPlan,
-                  onChanged: (v) =>
-                      context.read<AppPrefsProvider>().setNotifyPlan(v),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(s.notifyLowStock),
-                  value: prefs.notifyLowStock,
-                  onChanged: (v) =>
-                      context.read<AppPrefsProvider>().setNotifyLowStock(v),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  s.dietPrefs,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  s.dietPrefsHint,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(s.vegetarian),
-                  value: prefs.defaultVegetarian,
-                  onChanged: (v) async {
-                    await context
-                        .read<AppPrefsProvider>()
-                        .setDefaultVegetarian(v);
-                    if (!context.mounted) return;
-                    final p = context.read<AppPrefsProvider>();
-                    context.read<RecipeProvider>().applyDietDefaults(
-                          vegetarian: p.defaultVegetarian,
-                          allergens: p.defaultExcludeAllergens,
-                        );
-                  },
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  s.allergens,
-                  style: textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final entry in [
-                      (RecipeAllergen.dairy, s.dairyAllergen),
-                      (RecipeAllergen.egg, s.eggAllergen),
-                      (RecipeAllergen.gluten, s.glutenAllergen),
-                      (RecipeAllergen.nut, s.nutAllergen),
-                      (RecipeAllergen.shellfish, s.shellfishAllergen),
-                      (RecipeAllergen.soy, s.soyAllergen),
-                    ])
-                      FilterChip(
-                        selected:
-                            prefs.defaultExcludeAllergens.contains(entry.$1),
-                        label: Text(entry.$2),
-                        onSelected: (_) async {
-                          await context
-                              .read<AppPrefsProvider>()
-                              .toggleDefaultAllergen(entry.$1);
-                          if (!context.mounted) return;
-                          final p = context.read<AppPrefsProvider>();
-                          context.read<RecipeProvider>().applyDietDefaults(
-                                vegetarian: p.defaultVegetarian,
-                                allergens: p.defaultExcludeAllergens,
-                              );
-                        },
+                      const SizedBox(height: 12),
+                      _SettingsCard(
+                        title: s.notifications,
+                        child: Column(
+                          children: [
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(s.notifyExpiry),
+                              value: prefs.notifyExpiry,
+                              onChanged: (v) => context
+                                  .read<AppPrefsProvider>()
+                                  .setNotifyExpiry(v),
+                            ),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(s.notifyPlan),
+                              value: prefs.notifyPlan,
+                              onChanged: (v) => context
+                                  .read<AppPrefsProvider>()
+                                  .setNotifyPlan(v),
+                            ),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(s.notifyLowStock),
+                              value: prefs.notifyLowStock,
+                              onChanged: (v) => context
+                                  .read<AppPrefsProvider>()
+                                  .setNotifyLowStock(v),
+                            ),
+                          ],
+                        ),
                       ),
-                  ],
-                ),
-                const SizedBox(height: 36),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final strings = AppStrings.read(context);
-                    final confirm = await showDialog<bool>(
-                      context: context,
-                      builder: (context) => AlertDialog(
-                        title: Text(strings.logoutConfirmTitle),
-                        content: Text(strings.logoutConfirmBody),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(context, false),
-                            child: Text(strings.cancel),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.pop(context, true),
-                            child: Text(strings.logout),
-                          ),
-                        ],
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          onPressed: () => _logout(context),
+                          icon: const Icon(Icons.logout_rounded),
+                          label: Text(s.logout),
+                        ),
                       ),
-                    );
-                    if (confirm != true || !context.mounted) return;
-                    await context.read<AuthProvider>().logout();
-                    if (!context.mounted) return;
-                    context.go('/login');
-                  },
-                  icon: const Icon(Icons.logout_rounded),
-                  label: Text(s.logout),
-                ),
-              ],
+                    ],
+                  );
+
+                  return ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      pagePad,
+                      4,
+                      pagePad,
+                      bottomPad,
+                    ),
+                    children: [
+                      identity,
+                      const SizedBox(height: 12),
+                      kitchen,
+                      const SizedBox(height: 12),
+                      if (twoCol)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: activity),
+                            const SizedBox(width: 12),
+                            Expanded(child: settings),
+                          ],
+                        )
+                      else ...[
+                        activity,
+                        const SizedBox(height: 12),
+                        settings,
+                      ],
+                    ],
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-class _StatTile extends StatelessWidget {
-  const _StatTile({
+class _StatSpec {
+  const _StatSpec({
     required this.icon,
     required this.label,
     required this.value,
@@ -684,32 +519,460 @@ class _StatTile extends StatelessWidget {
   final String label;
   final String value;
   final VoidCallback onTap;
+}
+
+class _QuickLink {
+  const _QuickLink({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+}
+
+class _IdentityCard extends StatelessWidget {
+  const _IdentityCard({
+    required this.name,
+    required this.email,
+    required this.editLabel,
+    required this.onEdit,
+  });
+
+  final String name;
+  final String email;
+  final String editLabel;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
+
+    return _SurfaceCard(
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 26,
+            backgroundColor: colorScheme.primaryContainer,
+            child: Text(
+              initial,
+              style: textTheme.titleLarge?.copyWith(
+                color: colorScheme.onPrimaryContainer,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (email.isNotEmpty)
+                  Text(
+                    email,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: onEdit,
+            child: Text(editLabel),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KitchenCard extends StatelessWidget {
+  const _KitchenCard({
+    required this.title,
+    required this.openedLabel,
+    required this.stats,
+    required this.quickAccessLabel,
+    required this.quickAccess,
+  });
+
+  final String title;
+  final String openedLabel;
+  final List<_StatSpec> stats;
+  final String quickAccessLabel;
+  final List<_QuickLink> quickAccess;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return _SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: textTheme.titleSmall),
+          const SizedBox(height: 10),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 640 ? 4 : 2;
+              final gap = 8.0;
+              final tileWidth =
+                  (constraints.maxWidth - gap * (columns - 1)) / columns;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final stat in stats)
+                    SizedBox(
+                      width: tileWidth,
+                      child: _StatTile(spec: stat),
+                    ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 8),
+          Text(
+            openedLabel,
+            style: textTheme.labelMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            quickAccessLabel,
+            style: textTheme.labelLarge?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final link in quickAccess)
+                ActionChip(
+                  avatar: Icon(link.icon, size: 16),
+                  label: Text(link.label),
+                  onPressed: link.onTap,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActivityCard extends StatelessWidget {
+  const _ActivityCard({
+    required this.recentTitle,
+    required this.recentEmpty,
+    required this.recent,
+    required this.collectionsTitle,
+    required this.collectionsEmpty,
+    required this.collections,
+    required this.cookedTitle,
+    required this.cookedCount,
+    required this.cookedEmpty,
+    required this.cooked,
+    required this.ratingFor,
+    required this.onOpenRecipe,
+    required this.onOpenFavorites,
+    required this.favoritesLabel,
+  });
+
+  final String recentTitle;
+  final String recentEmpty;
+  final List<RecentRecipe> recent;
+  final String collectionsTitle;
+  final String collectionsEmpty;
+  final List<(String, String)> collections;
+  final String cookedTitle;
+  final String cookedCount;
+  final String cookedEmpty;
+  final List<CookedRecipe> cooked;
+  final int Function(String mealId) ratingFor;
+  final ValueChanged<String> onOpenRecipe;
+  final VoidCallback onOpenFavorites;
+  final String favoritesLabel;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
+    return _SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(recentTitle, style: textTheme.titleSmall),
+          const SizedBox(height: 10),
+          if (recent.isEmpty)
+            Text(
+              recentEmpty,
+              style: textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            )
+          else
+            SizedBox(
+              height: 108,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: recent.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (context, index) {
+                  final item = recent[index];
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    onTap: () => onOpenRecipe(item.mealId),
+                    child: SizedBox(
+                      width: 76,
+                      child: Column(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            child: item.image.isEmpty
+                                ? ColoredBox(
+                                    color: colorScheme.surfaceContainerHigh,
+                                    child: const SizedBox(
+                                      width: 68,
+                                      height: 68,
+                                      child: Icon(Icons.restaurant),
+                                    ),
+                                  )
+                                : CachedNetworkImage(
+                                    imageUrl: item.image,
+                                    width: 68,
+                                    height: 68,
+                                    fit: BoxFit.cover,
+                                    memCacheWidth: 136,
+                                  ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            item.mealName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.labelSmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: Text(collectionsTitle, style: textTheme.titleSmall),
+              ),
+              TextButton(
+                onPressed: onOpenFavorites,
+                child: Text(favoritesLabel),
+              ),
+            ],
+          ),
+          if (collections.isEmpty)
+            Text(
+              collectionsEmpty,
+              style: textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final collection in collections)
+                  ActionChip(
+                    avatar: const Icon(Icons.folder_outlined, size: 16),
+                    label: Text('${collection.$1} · ${collection.$2}'),
+                    onPressed: onOpenFavorites,
+                  ),
+              ],
+            ),
+          const SizedBox(height: 18),
+          Text(cookedTitle, style: textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Text(
+            cookedCount,
+            style: textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (cooked.isEmpty)
+            Text(
+              cookedEmpty,
+              style: textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            )
+          else
+            ...cooked.map((cook) {
+              final rating = ratingFor(cook.mealId);
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: cook.image.isEmpty
+                    ? const Icon(Icons.restaurant)
+                    : ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.network(
+                          cook.image,
+                          width: 44,
+                          height: 44,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              const Icon(Icons.restaurant),
+                        ),
+                      ),
+                title: Text(
+                  cook.mealName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  '${cook.cookedAt.day}.${cook.cookedAt.month}.${cook.cookedAt.year}'
+                  '${rating > 0 ? ' · ${'★' * rating}' : ''}',
+                ),
+                onTap: () => onOpenRecipe(cook.mealId),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsCard extends StatelessWidget {
+  const _SettingsCard({
+    required this.title,
+    required this.child,
+    this.subtitle,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    return _SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: textTheme.titleSmall),
+          if (subtitle != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              subtitle!,
+              style: textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+    );
+  }
+}
+
+class _SurfaceCard extends StatelessWidget {
+  const _SurfaceCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(AppRadius.md);
     return Material(
-      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
-      borderRadius: BorderRadius.circular(14),
+      color: colorScheme.surfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _StatTile extends StatelessWidget {
+  const _StatTile({required this.spec});
+
+  final _StatSpec spec;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final radius = BorderRadius.circular(AppRadius.sm);
+
+    return Material(
+      color: colorScheme.surfaceContainerLow,
+      borderRadius: radius,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
+        borderRadius: radius,
+        onTap: spec.onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           child: Column(
             children: [
-              Icon(icon, size: 18, color: colorScheme.primary),
+              Icon(spec.icon, size: 18, color: colorScheme.primary),
               const SizedBox(height: 6),
               Text(
-                value,
+                spec.value,
                 style: textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
               ),
               Text(
-                label,
+                spec.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: textTheme.labelSmall?.copyWith(

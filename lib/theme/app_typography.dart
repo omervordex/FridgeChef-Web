@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart' as material;
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -12,10 +11,8 @@ class AppTypography {
     required Color displayColor,
     required Color bodyColor,
   }) {
-    final materialBase = _toMaterialTextTheme(base);
-    final ui = _fromMaterialTextTheme(GoogleFonts.dmSansTextTheme(materialBase));
-    final editorial =
-        _fromMaterialTextTheme(GoogleFonts.frauncesTextTheme(materialBase));
+    final ui = _applyFont(base, GoogleFonts.dmSans);
+    final editorial = _applyFont(base, GoogleFonts.fraunces);
 
     TextStyle editorialStyle(
       TextStyle? source, {
@@ -155,43 +152,29 @@ class AppTypography {
     );
   }
 
-  static material.TextTheme _toMaterialTextTheme(TextTheme theme) {
-    return material.TextTheme(
-      displayLarge: theme.displayLarge,
-      displayMedium: theme.displayMedium,
-      displaySmall: theme.displaySmall,
-      headlineLarge: theme.headlineLarge,
-      headlineMedium: theme.headlineMedium,
-      headlineSmall: theme.headlineSmall,
-      titleLarge: theme.titleLarge,
-      titleMedium: theme.titleMedium,
-      titleSmall: theme.titleSmall,
-      bodyLarge: theme.bodyLarge,
-      bodyMedium: theme.bodyMedium,
-      bodySmall: theme.bodySmall,
-      labelLarge: theme.labelLarge,
-      labelMedium: theme.labelMedium,
-      labelSmall: theme.labelSmall,
-    );
-  }
+  static TextTheme _applyFont(
+    TextTheme theme,
+    TextStyle Function({TextStyle? textStyle}) font,
+  ) {
+    TextStyle? apply(TextStyle? style) =>
+        style == null ? null : font(textStyle: style);
 
-  static TextTheme _fromMaterialTextTheme(material.TextTheme theme) {
-    return TextTheme(
-      displayLarge: theme.displayLarge,
-      displayMedium: theme.displayMedium,
-      displaySmall: theme.displaySmall,
-      headlineLarge: theme.headlineLarge,
-      headlineMedium: theme.headlineMedium,
-      headlineSmall: theme.headlineSmall,
-      titleLarge: theme.titleLarge,
-      titleMedium: theme.titleMedium,
-      titleSmall: theme.titleSmall,
-      bodyLarge: theme.bodyLarge,
-      bodyMedium: theme.bodyMedium,
-      bodySmall: theme.bodySmall,
-      labelLarge: theme.labelLarge,
-      labelMedium: theme.labelMedium,
-      labelSmall: theme.labelSmall,
+    return theme.copyWith(
+      displayLarge: apply(theme.displayLarge),
+      displayMedium: apply(theme.displayMedium),
+      displaySmall: apply(theme.displaySmall),
+      headlineLarge: apply(theme.headlineLarge),
+      headlineMedium: apply(theme.headlineMedium),
+      headlineSmall: apply(theme.headlineSmall),
+      titleLarge: apply(theme.titleLarge),
+      titleMedium: apply(theme.titleMedium),
+      titleSmall: apply(theme.titleSmall),
+      bodyLarge: apply(theme.bodyLarge),
+      bodyMedium: apply(theme.bodyMedium),
+      bodySmall: apply(theme.bodySmall),
+      labelLarge: apply(theme.labelLarge),
+      labelMedium: apply(theme.labelMedium),
+      labelSmall: apply(theme.labelSmall),
     );
   }
 }

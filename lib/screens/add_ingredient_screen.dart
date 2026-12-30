@@ -6,6 +6,7 @@ import '../data/ingredient_catalog.dart';
 import '../l10n/app_strings.dart';
 import '../providers/pantry_provider.dart';
 import '../widgets/ingredient_image.dart';
+import '../widgets/app_overlays.dart';
 
 /// Pick ingredients from category filters + tap cards (no typing needed).
 class AddIngredientScreen extends StatefulWidget {
@@ -64,7 +65,7 @@ class _AddIngredientScreenState extends State<AddIngredientScreen> {
     final nameController = TextEditingController();
     var category = 'Other';
 
-    final saved = await showDialog<bool>(
+    final saved = await showAppDialog<bool>(
       context: context,
       builder: (context) {
         return StatefulBuilder(

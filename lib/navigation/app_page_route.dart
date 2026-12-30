@@ -1,4 +1,21 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../theme/app_motion.dart';
+
+/// GoRouter page with the shared FridgeChef fade + slight rise.
+CustomTransitionPage<void> appTransitionPage({
+  required GoRouterState state,
+  required Widget child,
+}) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: AppMotion.page,
+    reverseTransitionDuration: AppMotion.pageReverse,
+    transitionsBuilder: AppMotion.pageTransition,
+  );
+}
 
 /// Shared animated routes used across FridgeChef.
 class AppPageRoute<T> extends PageRouteBuilder<T> {

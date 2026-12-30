@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
+import 'app_motion_widgets.dart';
 import 'brand_illustrations.dart';
 
 /// Compact branded progress indicator.
@@ -12,12 +14,15 @@ class AppLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CircularProgressIndicator(
-        strokeWidth: strokeWidth,
-        color: Theme.of(context).colorScheme.primary,
+    return AppFadeIn(
+      offset: Offset.zero,
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: CircularProgressIndicator(
+          strokeWidth: strokeWidth,
+          color: Theme.of(context).colorScheme.primary,
+        ),
       ),
     );
   }
@@ -47,7 +52,8 @@ class AppEmptyState extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
-    return Center(
+    return AppFadeIn(
+      child: Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(
           vertical: AppSpacing.xl,
@@ -93,6 +99,7 @@ class AppEmptyState extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 }
@@ -117,7 +124,20 @@ class _RecipeSkeletonGridState extends State<RecipeSkeletonGrid>
     _pulse = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1100),
-    )..repeat(reverse: true);
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduce(context)) {
+      _pulse.stop();
+      _pulse.value = 0.7;
+      return;
+    }
+    if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
   }
 
   @override

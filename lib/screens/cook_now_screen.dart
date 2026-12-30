@@ -148,7 +148,7 @@ class _CookNowScreenState extends State<CookNowScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(child: Text(_error!))
+              ? Center(child: Text(s.userFacingError(_error!)))
               : CustomScrollView(
                   slivers: [
                     SliverToBoxAdapter(

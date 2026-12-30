@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -5,16 +6,33 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/meal.dart';
 import '../models/meal_plan_entry.dart';
+import '../services/auth_service.dart';
+import '../services/desktop_auth_service.dart';
+import '../services/user_scoped_prefs.dart';
 
 class MealPlanProvider extends ChangeNotifier {
-  MealPlanProvider() {
-    _load();
+  MealPlanProvider({AuthService? authService, String? userId}) {
+    if (authService != null) {
+      _authSub = authService.authStateChanges.listen((user) {
+        bindUser(user?.uid);
+      });
+      bindUser(authService.currentAppUser?.uid);
+    } else if (userId != null) {
+      bindUser(userId);
+    } else {
+      _ready = true;
+    }
   }
 
-  static const _key = 'fridgechef_meal_plan_v1';
+  StreamSubscription<AppUser?>? _authSub;
+  String? _userId;
+  int _loadGeneration = 0;
+  Future<void>? _pendingBind;
 
   List<MealPlanEntry> _entries = [];
   bool _ready = false;
+
+  String? get userId => _userId;
 
   List<MealPlanEntry> get entries => List.unmodifiable(_entries);
   bool get ready => _ready;
@@ -31,36 +49,75 @@ class MealPlanProvider extends ChangeNotifier {
     }).length;
   }
 
-  List<DateTime> get weekDays {
-    final now = DateTime.now();
-    final start = DateTime(now.year, now.month, now.day)
-        .subtract(Duration(days: now.weekday - 1));
+  List<DateTime> get weekDays => weekDaysContaining(DateTime.now());
+
+  List<DateTime> weekDaysContaining(DateTime day) {
+    final start = DateTime(day.year, day.month, day.day)
+        .subtract(Duration(days: day.weekday - 1));
     return List.generate(7, (i) => start.add(Duration(days: i)));
   }
 
-  Future<void> _load() async {
+  Future<void> bindUser(String? userId) {
+    final pending = _bindUser(userId);
+    _pendingBind = pending;
+    return pending;
+  }
+
+  Future<void> _bindUser(String? userId) async {
+    final generation = ++_loadGeneration;
+    _userId = userId;
+    _entries = [];
+    _ready = false;
+    notifyListeners();
+
+    if (userId == null || userId.isEmpty) {
+      if (generation != _loadGeneration) return;
+      _ready = true;
+      notifyListeners();
+      return;
+    }
+
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key);
+    await UserScopedPrefs.migrateLegacyIfNeeded(
+      prefs: prefs,
+      uid: userId,
+      legacyKey: UserScopedPrefs.legacyMealPlanKey,
+      userKey: UserScopedPrefs.mealPlanKey(userId),
+      migratedToKey: UserScopedPrefs.mealPlanMigratedToKey,
+    );
+    if (generation != _loadGeneration) return;
+
+    final raw = prefs.getString(UserScopedPrefs.mealPlanKey(userId));
+    var loaded = <MealPlanEntry>[];
     if (raw != null) {
       try {
         final list = jsonDecode(raw) as List<dynamic>;
-        _entries = list
+        loaded = list
             .map((e) => MealPlanEntry.fromJson(e as Map<String, dynamic>))
             .toList();
       } catch (_) {
-        _entries = [];
+        loaded = [];
       }
     }
+    if (generation != _loadGeneration) return;
+    _entries = loaded;
     _ready = true;
     notifyListeners();
   }
 
   Future<void> _persist() async {
+    final uid = _userId;
+    final generation = _loadGeneration;
+    if (uid == null || uid.isEmpty) return;
+    final snapshot = jsonEncode(_entries.map((e) => e.toJson()).toList());
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _key,
-      jsonEncode(_entries.map((e) => e.toJson()).toList()),
-    );
+    if (generation != _loadGeneration || _userId != uid) return;
+    await prefs.setString(UserScopedPrefs.mealPlanKey(uid), snapshot);
+  }
+
+  Future<bool> _prepareMutation() async {
+    await _pendingBind;
+    return _userId != null && _userId!.isNotEmpty;
   }
 
   Future<void> addMeal({
@@ -68,6 +125,7 @@ class MealPlanProvider extends ChangeNotifier {
     required DateTime date,
     MealSlot slot = MealSlot.dinner,
   }) async {
+    if (!await _prepareMutation()) return;
     final entry = MealPlanEntry(
       id: '${meal.id}_${date.toIso8601String()}_${slot.name}',
       mealId: meal.id,
@@ -83,6 +141,7 @@ class MealPlanProvider extends ChangeNotifier {
   }
 
   Future<void> remove(String id) async {
+    if (!await _prepareMutation()) return;
     _entries.removeWhere((e) => e.id == id);
     notifyListeners();
     await _persist();
@@ -92,6 +151,7 @@ class MealPlanProvider extends ChangeNotifier {
   Set<String> plannedMealIds() => _entries.map((e) => e.mealId).toSet();
 
   Future<void> reorderDay(DateTime day, int oldIndex, int newIndex) async {
+    if (!await _prepareMutation()) return;
     final dayEntries = entriesForDay(day);
     if (oldIndex < 0 ||
         oldIndex >= dayEntries.length ||
@@ -117,6 +177,7 @@ class MealPlanProvider extends ChangeNotifier {
     required DateTime toDay,
     MealSlot? slot,
   }) async {
+    if (!await _prepareMutation()) return;
     final i = _entries.indexWhere((e) => e.id == id);
     if (i < 0) return;
     final old = _entries[i];
@@ -135,8 +196,9 @@ class MealPlanProvider extends ChangeNotifier {
     await _persist();
   }
 
-  Future<int> copyWeekToNext() async {
-    final days = weekDays;
+  Future<int> copyWeekToNext({DateTime? from}) async {
+    if (!await _prepareMutation()) return 0;
+    final days = from == null ? weekDays : weekDaysContaining(from);
     if (days.isEmpty) return 0;
     var copied = 0;
     for (final day in days) {
@@ -182,4 +244,10 @@ class MealPlanProvider extends ChangeNotifier {
 
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
+  }
 }

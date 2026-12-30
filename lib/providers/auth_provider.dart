@@ -4,16 +4,27 @@ import 'package:flutter/foundation.dart';
 
 import '../services/auth_service.dart';
 import '../services/desktop_auth_service.dart';
+import '../services/user_facing_error.dart';
 
 /// Holds auth state for the UI (Provider / ChangeNotifier).
 class AuthProvider extends ChangeNotifier {
   AuthProvider({AuthService? authService})
       : _authService = authService ?? AuthService.instance {
-    _subscription = _authService.authStateChanges.listen((user) {
-      _user = user;
-      notifyListeners();
-    });
     _user = _authService.currentAppUser;
+    // main() waits for the first auth restoration event before runApp, so the
+    // current user is already authoritative when the provider is created.
+    _ready = true;
+    _subscription = _authService.authStateChanges.listen(
+      (user) {
+        _user = user;
+        _ready = true;
+        notifyListeners();
+      },
+      onError: (_) {
+        _ready = true;
+        notifyListeners();
+      },
+    );
   }
 
   final AuthService _authService;
@@ -21,17 +32,24 @@ class AuthProvider extends ChangeNotifier {
 
   AppUser? _user;
   bool _isLoading = false;
-  String? _error;
+  bool _ready = false;
+  Object? _errorCause;
 
-  AppUser? get user => _user;
-  bool get isLoggedIn => _user != null;
+  AppUser? get user => _authService.currentAppUser ?? _user;
+  /// Uses the live auth backend so web Firebase state wins over a stale cache.
+  bool get isLoggedIn => _authService.currentAppUser != null;
   bool get isLoading => _isLoading;
-  String? get error => _error;
-  String? get email => _user?.email;
+  /// True after the first auth restoration event, so route guards can wait.
+  bool get isReady => _ready;
+  Object? get errorCause => _errorCause;
+  String? get error => _errorCause == null
+      ? null
+      : UserFacingError.auth(_errorCause!, turkish: false);
+  String? get email => user?.email;
   String get displayName {
-    final name = _user?.displayName?.trim();
+    final name = user?.displayName?.trim();
     if (name != null && name.isNotEmpty) return name;
-    final email = _user?.email;
+    final email = user?.email;
     if (email != null && email.contains('@')) {
       return email.split('@').first;
     }
@@ -58,14 +76,17 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    _error = null;
+    _errorCause = null;
     await _authService.logout();
+    // Clear immediately so route guards do not wait on a delayed auth stream.
+    _user = _authService.currentAppUser;
+    notifyListeners();
   }
 
   Future<bool> updateDisplayName(String name) async {
     final cleaned = name.trim();
     if (cleaned.length < 2) {
-      _error = 'Enter a valid name / Geçerli bir isim gir';
+      _errorCause = const InvalidNameException();
       notifyListeners();
       return false;
     }
@@ -78,21 +99,21 @@ class AuthProvider extends ChangeNotifier {
   }
 
   void clearError() {
-    if (_error == null) return;
-    _error = null;
+    if (_errorCause == null) return;
+    _errorCause = null;
     notifyListeners();
   }
 
   Future<bool> _run(Future<void> Function() action) async {
     _isLoading = true;
-    _error = null;
+    _errorCause = null;
     notifyListeners();
     try {
       await action();
       _user = _authService.currentAppUser;
       return true;
     } catch (e) {
-      _error = AuthService.messageFromError(e);
+      _errorCause = e;
       return false;
     } finally {
       _isLoading = false;
