@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FridgeChef Smart Fridge Prototype</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "../recipe_3d/vendor/three.module.js"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --ivory: #f8f5ef;
+      --cream: #efe8dc;
+      --champagne: #c5a77b;
+      --sage: #82917a;
+      --espresso: #302820;
+    }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: radial-gradient(circle at 50% 20%, #fffaf2 0%, var(--ivory) 46%, var(--cream) 100%);
+      color: var(--espresso);
+      font-family: Georgia, "Times New Roman", serif;
+    }
+    body {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      height: 100%;
+    }
+    header, footer {
+      padding: 10px 16px;
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 20px;
+      font-weight: 600;
+    }
+    p { margin: 0; color: #81776d; }
+    #fridge-stage {
+      min-height: 520px;
+      height: 100%;
+      max-width: 640px;
+      width: calc(100% - 32px);
+      margin: 0 auto;
+      justify-self: center;
+      border-radius: 24px;
+      overflow: hidden;
+      background: var(--ivory);
+      box-shadow: 0 18px 40px rgba(48, 40, 32, 0.08);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    button {
+      border: 0;
+      border-radius: 999px;
+      padding: 10px 14px;
+      background: var(--sage);
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
+    button.secondary { background: var(--champagne); color: var(--espresso); }
+    #fridge-status, #fridge-fps { font-family: sans-serif; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Smart Fridge prototype</h1>
+    <p>Isolated Chrome check: local CC0 GLB, door pivots, shelves, 2D ingredient overlays.</p>
+    <div class="controls">
+      <button id="open-main" type="button">Open main door</button>
+      <button id="open-freezer" type="button">Open freezer</button>
+      <button id="open-all" type="button">Open both</button>
+      <button id="close-all" class="secondary" type="button">Close doors</button>
+      <button id="add-item" class="secondary" type="button">Add sample item</button>
+    </div>
+  </header>
+  <div id="fridge-stage"></div>
+  <footer>
+    <div id="fridge-status">Booting…</div>
+    <div id="fridge-fps">0 fps</div>
+  </footer>
+  <script type="module">
+    import api from './fridge_scene.js';
+
+    const sample = [
+      { id: 'milk', name: 'Milk', quantity: '1 L', category: 'Dairy', imageUrl: 'https://www.themealdb.com/images/ingredients/Milk-Small.png', expired: false, expiringSoon: false },
+      { id: 'tomato', name: 'Tomato', quantity: '4', category: 'Vegetable', imageUrl: 'https://www.themealdb.com/images/ingredients/Tomato-Small.png', expired: false, expiringSoon: true },
+      { id: 'chicken', name: 'Chicken', quantity: '500 g', category: 'Meat', imageUrl: 'https://www.themealdb.com/images/ingredients/Chicken-Small.png', expired: false, expiringSoon: false },
+      { id: 'lemon', name: 'Lemon', quantity: '2', category: 'Fruit', imageUrl: 'https://www.themealdb.com/images/ingredients/Lemon-Small.png', expired: true, expiringSoon: false },
+    ];
+
+    const ok = await api.boot({
+      assetBase: './',
+      modelUrl: 'models/refrigerator.glb',
+      items: sample,
+    });
+
+    document.getElementById('open-main').onclick = () => api.openDoor('main');
+    document.getElementById('open-freezer').onclick = () => api.openDoor('freezer');
+    document.getElementById('open-all').onclick = () => api.openAll();
+    document.getElementById('close-all').onclick = () => api.closeAll();
+    document.getElementById('add-item').onclick = () => {
+      api.playAddAnimation({
+        id: 'eggs-' + Date.now(),
+        name: 'Eggs',
+        quantity: '6',
+        category: 'Dairy',
+        imageUrl: 'https://www.themealdb.com/images/ingredients/Eggs-Small.png',
+        expired: false,
+        expiringSoon: false,
+      });
+    };
+
+    window.__fridgePrototypeReady = ok;
+  </script>
+</body>
+</html>

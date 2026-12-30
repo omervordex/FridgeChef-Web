@@ -1,0 +1,5 @@
+FoodsJS official source
+repository: https://github.com/maxliebscher/FoodsJS
+commit: 769162811d023a8e332c3f7b5580fd43b840a6a2
+package version: 0.3.0 (main, includes foodsjs/webgl)
+three: 0.185.1

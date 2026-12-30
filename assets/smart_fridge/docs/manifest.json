@@ -1,0 +1,47 @@
+{
+ "slug": "refrigerator",
+ "triangles": 10952,
+ "texture_px": 2048,
+ "triangles_light": null,
+ "texture_px_light": null,
+ "files": {
+  "glb": {
+   "name": "refrigerator.glb",
+   "bytes": 1470356
+  },
+  "blend": {
+   "name": "refrigerator.blend",
+   "bytes": 965280
+  },
+  "fbx": {
+   "name": "refrigerator.fbx",
+   "bytes": 2426668
+  },
+  "obj": {
+   "name": "refrigerator-obj.zip",
+   "bytes": 1120602
+  },
+  "usdz": {
+   "name": "refrigerator.usdz",
+   "bytes": 2292711
+  }
+ },
+ "extras": {
+  "license": "CC0-1.0",
+  "source": "grab3d.com",
+  "dimensions_m": "0.600 x 0.701 x 1.500",
+  "triangles": 10952,
+  "textures": "PBR 2048px: base color, roughness, metallic, normal (baked)",
+  "generator": "Created by grab3d",
+  "created": "2026-09-26",
+  "set": "Cozy Home Kit",
+  "real_size": "retro fridge-freezer 0.60 x 0.65 x 1.50 m (0.70 m deep incl. handles), freezer compartment on top",
+  "notes": "doors ('refrigerator_door_main', 'refrigerator_door_freezer') are separate objects; their origin lies on the right-hand hinge axis (vertical, local Z), rotate positive to open. Interior with white liner, shelves and door bins."
+ },
+ "origin": {
+  "method": "procedural",
+  "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+  "ai_content": false,
+  "ai_assisted_code": true
+ }
+}

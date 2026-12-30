@@ -1,0 +1,5 @@
+// Optional local overrides. Copy to Signing.local.xcconfig if needed.
+// Debug builds use ad-hoc signing ("-") + REST auth on macOS.
+// For Release with Keychain Sharing, set your team and enable signing in Xcode:
+// DEVELOPMENT_TEAM = YOUR_TEAM_ID
+// CODE_SIGN_STYLE = Automatic

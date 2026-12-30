@@ -1,0 +1,28 @@
+---
+description: FridgeChef default development platform is Chrome; never auto-launch iOS Simulator
+alwaysApply: true
+---
+
+# Chrome is the default development platform
+
+- Default command: `flutter run -d chrome`
+- Use Chrome for visual development, UI testing, responsive checks, navigation, and browser console errors.
+- Prefer Flutter Hot Reload. Do not restart the app after every small change.
+- Run `flutter analyze` when it helps the current task. Skip unrelated tests.
+
+# iOS Simulator is opt-in only
+
+Do these only when the user explicitly requests iOS testing:
+
+- Launch iOS Simulator or any iOS emulator
+- Run `flutter run -d ios` or `flutter run` against an iOS device/simulator id
+- Run `open -a Simulator`
+- Wait for an iOS Simulator to boot
+
+If Chrome is unavailable, check Flutter web support and enable web only if needed. Do not switch to iOS or another target platform without permission.
+
+# Architecture
+
+- Preserve existing Flutter functionality, Provider, and go_router.
+- For Three.js work, prioritize a browser-native Three.js path for Flutter Web.
+- Keep the 3D architecture modular so a native iOS implementation can be added later.
